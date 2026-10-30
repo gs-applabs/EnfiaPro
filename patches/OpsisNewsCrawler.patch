@@ -1,0 +1,82 @@
+diff --git a/src/OpsisNewsCrawler.OpsisPlugin/OpsisNewsCrawlerPlugin.cs b/src/OpsisNewsCrawler.OpsisPlugin/OpsisNewsCrawlerPlugin.cs
+index df43c25..cd395a3 100644
+--- a/src/OpsisNewsCrawler.OpsisPlugin/OpsisNewsCrawlerPlugin.cs
++++ b/src/OpsisNewsCrawler.OpsisPlugin/OpsisNewsCrawlerPlugin.cs
+@@ -9,7 +9,7 @@ namespace OpsisNewsCrawler.OpsisPlugin;
+ /// Hosted, the crawler never creates its own tray icon: its commands are offered through <see cref="GetTrayMenuItems"/>
+ /// and its settings are a tab of the host.
+ /// </summary>
+-public sealed class OpsisNewsCrawlerPlugin : IOpsisNewsCrawlerPlugin
++public sealed class OpsisNewsCrawlerPlugin : IOpsisNewsCrawlerPlugin, IPluginProfileAware
+ {
+     public const string NavigationKey = "OpsisNewsCrawler";
+ 
+@@ -65,6 +65,8 @@ public sealed class OpsisNewsCrawlerPlugin : IOpsisNewsCrawlerPlugin
+         Theme.SetColors(dark, Color.FromArgb(background), Color.FromArgb(surface), Color.FromArgb(border),
+             Color.FromArgb(text), Color.FromArgb(textMuted), Color.FromArgb(accent), Theme.Opacity); // the strip keeps its own transparency setting
+ 
++    public void SetHardwareProfile(string tier) => TickerWindow.LowPower = string.Equals(tier, "Low", StringComparison.OrdinalIgnoreCase);
++
+     public void SetLanguage(string code)
+     {
+         _controller.LanguageFromHost = true;
+diff --git a/src/OpsisNewsCrawler.Plugin.Abstractions/PluginContract.cs b/src/OpsisNewsCrawler.Plugin.Abstractions/PluginContract.cs
+index 2e1fb4e..d199e9e 100644
+--- a/src/OpsisNewsCrawler.Plugin.Abstractions/PluginContract.cs
++++ b/src/OpsisNewsCrawler.Plugin.Abstractions/PluginContract.cs
+@@ -73,3 +73,12 @@ public interface IOpsisNewsCrawlerPlugin
+     /// </summary>
+     event Action<string>? NavigationRequested;
+ }
++
++/// <summary>
++/// Optional capability (the host checks with <c>is</c>, so plugins that do not implement it keep working): the host's
++/// hardware tier ("Low", "Balanced" or "High"). A plugin should lighten its animations and polling on "Low".
++/// </summary>
++public interface IPluginProfileAware
++{
++    void SetHardwareProfile(string tier);
++}
+diff --git a/src/OpsisNewsCrawler.Windows/TickerWindow.cs b/src/OpsisNewsCrawler.Windows/TickerWindow.cs
+index 27fe12c..84d97aa 100644
+--- a/src/OpsisNewsCrawler.Windows/TickerWindow.cs
++++ b/src/OpsisNewsCrawler.Windows/TickerWindow.cs
+@@ -54,6 +54,21 @@ public sealed class TickerWindow : Form
+     private readonly Stopwatch alertClock = new();
+     private bool breaking;
+     private static readonly Color BreakingRed = Color.FromArgb(255, 188, 22, 28);
++    // Low-end PCs (Opsis hardware tier "Low"): scroll at ~30 fps instead of ~66 fps and poll the taskbar every ~90 ms instead
++    // of 30 ms. The scroll is time based (see ScrollTicker), so the speed the user sees does not change.
++    private static bool lowPower;
++    private static event Action? PowerChanged;
++    public static bool LowPower
++    {
++        get => lowPower;
++        set { if (lowPower == value) return; lowPower = value; PowerChanged?.Invoke(); }
++    }
++    private void ApplyPowerProfile()
++    {
++        scrollTimer.Interval = lowPower ? 33 : 15;
++        taskbarTimer.Interval = lowPower ? 90 : 30;
++    }
++
+     private readonly System.Windows.Forms.Timer scrollTimer = new() { Interval = 15 };
+     private readonly System.Windows.Forms.Timer focusTimer = new() { Interval = 250 };
+     private readonly System.Windows.Forms.Timer hoverTimer = new() { Interval = HoverPreviewDelayMs };
+@@ -299,6 +314,8 @@ public sealed class TickerWindow : Form
+         LayoutCanvases();
+ 
+         scrollTimer.Tick += (_, _) => ScrollTicker();
++        PowerChanged += ApplyPowerProfile;
++        ApplyPowerProfile();
+         focusTimer.Tick += (_, _) =>
+         {
+             CheckForeground();
+@@ -492,6 +509,7 @@ public sealed class TickerWindow : Form
+             Theme.Changed -= ApplyLook;
+             if (appBarRegistered && IsHandleCreated) Native.AppBarRemove(Handle);
+             appBarRegistered = false;
++            PowerChanged -= ApplyPowerProfile;
+             taskbarTimer.Dispose();
+             scrollTimer.Dispose();
+             focusTimer.Dispose();

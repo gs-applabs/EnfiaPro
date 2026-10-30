@@ -1,0 +1,307 @@
+<Window x:Class="EnfiaPro.MainWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="ΕΝΦΙΑ Pro" Height="760" Width="1280" MinWidth="1000" MinHeight="620" AllowDrop="True" Drop="Window_Drop" PreviewKeyDown="Window_KeyDown" Closing="Window_Closing"
+        WindowStartupLocation="CenterScreen" Icon="Assets/app.png" FontFamily="Segoe UI" UseLayoutRounding="True" SnapsToDevicePixels="True" TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="ClearType" FontSize="{DynamicResource AppFontSize}"
+        Background="{DynamicResource BgBrush}" Foreground="{DynamicResource FgBrush}">
+  <Grid>
+    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
+    <Grid.ColumnDefinitions><ColumnDefinition x:Name="SideCol" Width="260"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+
+    <!-- ΓΡΑΜΜΗ ΜΕΝΟΥ -->
+    <Menu x:Name="MainMenu" Visibility="Collapsed" Grid.ColumnSpan="2" Background="{DynamicResource CardBrush}" Foreground="{DynamicResource FgBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,0,0,1" Padding="4,2">
+      <MenuItem Header="_Αρχείο">
+        <MenuItem Header="_Νέο" InputGestureText="Ctrl+N" Click="New_Click"/>
+        <MenuItem Header="_Άνοιγμα…" InputGestureText="Ctrl+O" Click="Open_Click"/>
+        <MenuItem x:Name="MenuRecent" Header="_Πρόσφατα" SubmenuOpened="MenuRecent_Opened"><MenuItem Header="…"/></MenuItem>
+        <Separator/>
+        <MenuItem Header="_Αποθήκευση" InputGestureText="Ctrl+S" Click="Save_Click"/>
+        <MenuItem Header="Αποθήκευση _ως…" InputGestureText="Ctrl+Shift+S" Click="SaveAs_Click"/>
+        <Separator/>
+        <MenuItem Header="Εισαγωγή Ε9 (δηλώσεις ανά έτος)" Tag="e9y" Click="MenuNav_Click"/>
+        <MenuItem Header="Αναφορά _πελάτη (HTML/PDF)…" InputGestureText="Ctrl+R" Click="Report_Click"/>
+        <MenuItem Header="Ε9 → _Excel (έντυπο ΑΑΔΕ)" InputGestureText="Ctrl+E" Click="E9_Click"/>
+        <MenuItem Header="Εκτύπωση _Ε9" InputGestureText="Ctrl+P" Click="E9Print_Click"/>
+        <Separator/>
+        <MenuItem Header="Αντίγραφο ασφαλείας δεδομένων χρήστη (ZIP)…" ToolTip="Ρυθμίσεις, έγγραφα/OCR, ζώνες, κατάσταση ελέγχου νόμων – για μεταφορά σε άλλον υπολογιστή" Click="BackupUser_Click"/>
+        <MenuItem Header="Επαναφορά δεδομένων από αντίγραφο…" Click="RestoreUser_Click"/>
+        <Separator/>
+        <MenuItem Header="Έ_ξοδος" InputGestureText="Alt+F4" Click="Exit_Click"/>
+      </MenuItem>
+      <MenuItem Header="_Επεξεργασία">
+        <MenuItem Header="_Αναίρεση" InputGestureText="Ctrl+Z" Click="Undo_Click"/>
+        <MenuItem Header="_Επανάληψη" InputGestureText="Ctrl+Y" Click="Redo_Click"/>
+        <Separator/>
+        <MenuItem Header="Νέο _ακίνητο" InputGestureText="Ctrl+Shift+N" Click="MenuAddProp_Click"/>
+        <MenuItem Header="Α_ντίγραφο ακινήτου" InputGestureText="Ctrl+D" Click="Duplicate_Click"/>
+        <MenuItem Header="Στήλες πίνακα: βασικές / όλες" Click="Columns_Click"/>
+        <MenuItem Header="_Διαγραφή ακινήτου" InputGestureText="Ctrl+Del" Click="Remove_Click"/>
+        <MenuItem Header="_Φόρμα στοιχείων ακινήτου" InputGestureText="F4" Click="ToggleForm_Click"/>
+      </MenuItem>
+      <MenuItem Header="_Προβολή">
+        <MenuItem Header="Αρχική" InputGestureText="Ctrl+1" Tag="dash" Click="MenuNav_Click"/>
+        <MenuItem Header="Ακίνητα (Ε9)" InputGestureText="Ctrl+2" Tag="props" Click="MenuNav_Click"/>
+        <MenuItem Header="Ε9 ανά έτος" InputGestureText="Ctrl+3" Tag="e9y" Click="MenuNav_Click"/>
+        <MenuItem Header="Υπολογισμός ΕΝΦΙΑ" InputGestureText="Ctrl+4" Tag="enfia" Click="MenuNav_Click"/>
+        <MenuItem Header="Κληρονομιά" InputGestureText="Ctrl+5" Tag="inh" Click="MenuNav_Click"/>
+        <MenuItem Header="Δωρεά / Γονική παροχή" InputGestureText="Ctrl+6" Tag="don" Click="MenuNav_Click"/>
+        <MenuItem Header="Μεταβίβαση / Πλειστηριασμός" InputGestureText="Ctrl+7" Tag="tx" Click="MenuNav_Click"/>
+        <MenuItem Header="Βάση κανόνων" InputGestureText="Ctrl+8" Tag="rules" Click="MenuNav_Click"/>
+        <Separator/>
+        <MenuItem Header="Εμφάνιση / απόκρυψη γραμμής μενού" InputGestureText="Ctrl+M" Click="MenuToggle_Click"/>
+        <MenuItem Header="Εναλλαγή φωτεινού / σκούρου θέματος" InputGestureText="Ctrl+T" Click="Theme_Click"/>
+        <MenuItem Header="Σύμπτυξη / επέκταση πλευρικού μενού" InputGestureText="Ctrl+B" Click="Collapse_Click"/>
+      </MenuItem>
+      <MenuItem Header="_Υπολογισμοί">
+        <MenuItem Header="Υπολογισμός _ΕΝΦΙΑ" InputGestureText="F5" Click="MenuCalc_Click"/>
+        <MenuItem Header="Σύγκριση ΕΝΦΙΑ ανά έτος (2014–2026)" Click="MenuYearTable_Click"/>
+        <Separator/>
+        <MenuItem Header="_Κληρονομιά" Tag="inh" Click="MenuNav_Click"/>
+        <MenuItem Header="_Δωρεά / Γονική παροχή" Tag="don" Click="MenuNav_Click"/>
+        <MenuItem Header="_Μεταβίβαση / Πλειστηριασμός" Tag="tx" Click="MenuNav_Click"/>
+      </MenuItem>
+      <MenuItem Header="Ε_ργαλεία">
+        <MenuItem Header="Έλεγχος Ε9: φόροι και πρόστιμα" InputGestureText="Ctrl+Shift+E" Click="E9Check_Click"/>
+        <MenuItem Header="Τοπογραφικό (ΕΓΣΑ87)…" Click="Topo_Click"/>
+        <MenuItem Header="Τιμή ζώνης" Click="Zone_Click"/>
+        <MenuItem Header="Πίνακες τιμών ζώνης (PDF ΑΑΔΕ) της τελευταίας αναζήτησης" Click="ZoneTables_Click"/>
+        <MenuItem Header="Διοικητική υπαγωγή" Click="Admin_Click"/>
+        <MenuItem Header="Εκτίμηση αξίας" Click="Comm_Click"/>
+        <MenuItem Header="Αξία κατοικίας (παρ.8.1)" Click="Residence_Click"/>
+        <Separator/>
+        <MenuItem Header="Έλεγχος τροποποιήσεων νομοθεσίας" Click="LawCheck_Click"/>
+        <MenuItem Header="Ενημέρωση κανόνων με Claude…" Click="AiUpdate_Click"/>
+        <MenuItem Header="Ενημέρωση βάσης κανόνων" Click="Update_Click"/>
+        <Separator/>
+        <MenuItem Header="Ρυθμίσεις…" InputGestureText="Ctrl+," Click="Settings_Click"/>
+      </MenuItem>
+      <MenuItem Header="_Βοήθεια">
+        <MenuItem Header="Παλέτα εντολών…" InputGestureText="Ctrl+K" Click="Palette_Click"/>
+        <MenuItem Header="Νομικές πηγές και έγγραφα PDF (εκτός σύνδεσης)…" Click="Sources_Click"/>
+        <MenuItem Header="Λήψη ΦΕΚ από Εθνικό Τυπογραφείο…" Click="FekDownload_Click"/>
+        <MenuItem Header="Οδηγίες χρήσης / Πληροφορίες" InputGestureText="F1" Click="About_Click"/>
+      </MenuItem>
+    </Menu>
+
+    <!-- ΠΛΕΥΡΙΚΟ ΜΕΝΟΥ -->
+    <Border Grid.Row="1" Background="{DynamicResource SideBrush}">
+      <DockPanel>
+        <StackPanel x:Name="Brand" DockPanel.Dock="Top" Orientation="Horizontal" Margin="16,20,10,20">
+          <!-- Κινούμενο εικονίδιο: σπίτι που αιωρείται + νόμισμα που περιστρέφεται -->
+          <Grid Width="52" Height="52">
+            <Grid.RenderTransform><TranslateTransform x:Name="Bob"/></Grid.RenderTransform>
+            <Grid.Triggers><EventTrigger RoutedEvent="FrameworkElement.Loaded"><BeginStoryboard><Storyboard>
+              <DoubleAnimation Storyboard.TargetName="Bob" Storyboard.TargetProperty="Y" From="0" To="-4" Duration="0:0:1" AutoReverse="True" RepeatBehavior="Forever">
+                <DoubleAnimation.EasingFunction><SineEase EasingMode="EaseInOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
+              <DoubleAnimation Storyboard.TargetName="Spin" Storyboard.TargetProperty="ScaleX" From="1" To="0.1" Duration="0:0:0.9" AutoReverse="True" RepeatBehavior="Forever">
+                <DoubleAnimation.EasingFunction><SineEase EasingMode="EaseInOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
+            </Storyboard></BeginStoryboard></EventTrigger></Grid.Triggers>
+            <Path Fill="White" Data="M 22,4 L 2,24 L 8,24 L 8,46 L 36,46 L 36,24 L 42,24 Z" Margin="0,0,6,0"/>
+            <Rectangle Fill="#2E8FB0" Width="9" Height="14" Margin="0,30,14,0" HorizontalAlignment="Center" VerticalAlignment="Top"/>
+            <Grid Width="24" Height="24" HorizontalAlignment="Right" VerticalAlignment="Bottom" RenderTransformOrigin="0.5,0.5">
+              <Grid.RenderTransform><ScaleTransform x:Name="Spin"/></Grid.RenderTransform>
+              <Ellipse Fill="#F2B705" Stroke="#C98F00" StrokeThickness="2.5"/>
+              <TextBlock Text="€" FontWeight="Bold" Foreground="#8A5F00" HorizontalAlignment="Center" VerticalAlignment="Center" FontSize="13"/>
+            </Grid>
+          </Grid>
+          <StackPanel x:Name="BrandText" Margin="12,0,0,0" VerticalAlignment="Center">
+            <TextBlock Text="ΕΝΦΙΑ Pro" Foreground="White" FontSize="20" FontWeight="Bold"/>
+            <TextBlock x:Name="TxtVersion" Text="v2.3.6" Foreground="#9FB8CC" FontSize="12"/>
+          </StackPanel>
+        </StackPanel>
+
+        <StackPanel DockPanel.Dock="Bottom" Margin="0,0,0,12">
+          <Button x:Name="BtnTheme" Style="{StaticResource SideButton}" Content="🌙   Σκούρο θέμα" Click="Theme_Click" MouseRightButtonUp="Theme_RightClick" ToolTip="Εναλλαγή φωτεινού / σκούρου θέματος"/>
+          <Button x:Name="BtnSettings" Style="{StaticResource SideButton}" Content="⚙   Ρυθμίσεις" Click="Settings_Click"/>
+          <Button x:Name="BtnAbout" Style="{StaticResource SideButton}" Content="ℹ   Πληροφορίες" Click="About_Click"/>
+          <Button x:Name="BtnCollapse" Style="{StaticResource SideButton}" Content="◀   Σύμπτυξη μενού" Click="Collapse_Click"/>
+        </StackPanel>
+
+        <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+        <StackPanel x:Name="NavPanel">
+          <TextBlock Text="ΕΡΓΑΣΙΑ" Style="{StaticResource NavSection}"/>
+          <RadioButton Style="{StaticResource NavButton}" GroupName="nav" Tag="dash" Content="🏡   Αρχική" Checked="Nav_Checked"/>
+          <RadioButton Style="{StaticResource NavButton}" GroupName="nav" Tag="props" Content="🏠   Ακίνητα (Ε9)" Checked="Nav_Checked"/>
+          <RadioButton Style="{StaticResource NavButton}" GroupName="nav" Tag="e9y" Content="📅   Ε9 ανά έτος" Checked="Nav_Checked"/>
+          <TextBlock Text="ΥΠΟΛΟΓΙΣΜΟΙ" Style="{StaticResource NavSection}"/>
+          <RadioButton Style="{StaticResource NavButton}" GroupName="nav" Tag="enfia" Content="🧮   Υπολογισμός ΕΝΦΙΑ" Checked="Nav_Checked"/>
+          <RadioButton Style="{StaticResource NavButton}" GroupName="nav" Tag="inh" Content="📜   Κληρονομιά" Checked="Nav_Checked"/>
+          <RadioButton Style="{StaticResource NavButton}" GroupName="nav" Tag="don" Content="🎁   Δωρεά / Γονική παροχή" Checked="Nav_Checked"/>
+          <RadioButton Style="{StaticResource NavButton}" GroupName="nav" Tag="tx" Content="🤝   Μεταβίβαση / Πλειστηριασμός" Checked="Nav_Checked"/>
+          <TextBlock Text="ΒΑΣΗ ΓΝΩΣΗΣ" Style="{StaticResource NavSection}"/>
+          <RadioButton Style="{StaticResource NavButton}" GroupName="nav" Tag="rules" Content="📚   Βάση κανόνων" Checked="Nav_Checked"/>
+        </StackPanel>
+        </ScrollViewer>
+      </DockPanel>
+    </Border>
+
+    <!-- ΠΕΡΙΕΧΟΜΕΝΟ -->
+    <Grid Grid.Column="1" Grid.Row="1">
+      <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+      <TextBlock x:Name="PageTitle" Text="Ακίνητα (Ε9)" FontSize="24" FontWeight="SemiBold" Margin="24,18,24,8"/>
+
+      <Grid Grid.Row="1" Margin="24,0,24,8">
+        <!-- Ακίνητα -->
+        <DockPanel x:Name="PageProps">
+          <Border DockPanel.Dock="Top" Background="{DynamicResource CardBrush}" CornerRadius="10" Padding="8" Margin="0,0,0,10" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1">
+            <WrapPanel>
+              <Button Content="📄" Click="New_Click" ToolTip="Νέος φάκελος πελάτη (Ctrl+N)" MinWidth="44"/>
+              <Button Content="📂" Click="Open_Click" ToolTip="Άνοιγμα αρχείου .enfia (Ctrl+O) – πρόσφατα: μενού Αρχείο" MinWidth="44"/>
+              <Button Content="💾" Click="Save_Click" ToolTip="Αποθήκευση (Ctrl+S)" MinWidth="44"/>
+              <Button Content="↶" Click="Undo_Click" ToolTip="Αναίρεση (Ctrl+Z)" MinWidth="44"/>
+              <Button Content="↷" Click="Redo_Click" ToolTip="Επανάληψη (Ctrl+Y)" MinWidth="44"/>
+              <Border Width="1" Background="{DynamicResource LineBrush}" Margin="8,2"/>
+              <Button Content="＋ Ακίνητο" Click="Add_Click" ToolTip="Νέο ακίνητο (Ctrl+Shift+N)"/>
+              <Button Content="Διαγραφή" Click="Remove_Click" ToolTip="Διαγραφή επιλεγμένου ακινήτου"/>
+              <Button Content="🧾 Φόρμα" Click="ToggleForm_Click" ToolTip="Εμφάνιση/απόκρυψη της φόρμας καταχώρισης (F4)"/>
+              <Border Width="1" Background="{DynamicResource LineBrush}" Margin="8,2"/>
+              <Button Content="🔎 Έλεγχος Ε9" Click="E9Check_Click" ToolTip="Αναζήτηση στις βάσεις δεδομένων, έλεγχος πληρότητας, ΕΝΦΙΑ και πρόστιμα/τόκοι"/>
+              <Button Content="📊 Ε9 → Excel" Click="E9_Click" ToolTip="Εξαγωγή στη μορφή του εντύπου Ε9 (Α.1035/2023) – Ctrl+E"/>
+              <Button Content="🖨 Εκτύπωση Ε9" Click="E9Print_Click" ToolTip="Εκτύπωση στη διάταξη του εντύπου ΑΑΔΕ – Ctrl+P"/>
+              <Border Width="1" Background="{DynamicResource LineBrush}" Margin="8,2"/>
+              <Button Content="⧉" Click="Duplicate_Click" ToolTip="Αντίγραφο επιλεγμένου ακινήτου (Ctrl+D)" MinWidth="44"/>
+              <Button Content="☰ Στήλες" Click="Columns_Click" ToolTip="Εναλλαγή: βασικές στήλες / όλες οι στήλες Ε9"/>
+              <Button Content="🧰 Εργαλεία ▾" Click="Tools_Click" ToolTip="Τοπογραφικό, τιμή ζώνης, διοικητική υπαγωγή, εκτίμηση αξίας, αξία κατοικίας"/>
+              <Button Content="⌨ Εντολές" Click="Palette_Click" ToolTip="Παλέτα εντολών – αναζήτηση οποιασδήποτε λειτουργίας (Ctrl+K)"/>
+            </WrapPanel>
+          </Border>
+          <Border DockPanel.Dock="Top" Background="{DynamicResource CardBrush}" CornerRadius="10" Padding="8" Margin="0,0,0,10" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1">
+            <WrapPanel>
+              <TextBlock Text="Φίλτρο ζωνών:" VerticalAlignment="Center" Margin="4,0,2,0"/><TextBox x:Name="ZoneHint" Width="120" ToolTip="Μέρος του ονόματος αρχείου ζωνών (νομός/δ.ε.)"/>
+              <TextBlock Text="Επώνυμο / Επωνυμία:" VerticalAlignment="Center" Margin="12,0,2,0"/><TextBox x:Name="OwnerBox" Width="180" TextChanged="Meta_Changed"/>
+              <TextBlock Text="ΑΦΜ:" VerticalAlignment="Center" Margin="12,0,2,0"/><TextBox x:Name="AfmBox" Width="100" MaxLength="9" TextChanged="Meta_Changed"/>
+              <TextBlock Text="🔍 Αναζήτηση:" VerticalAlignment="Center" Margin="12,0,2,0"/><TextBox x:Name="SearchBox" Width="150" TextChanged="Search_Changed" ToolTip="Φιλτράρει τον πίνακα (περιγραφή, οδός, δήμος, ΑΤΑΚ, ΚΑΕΚ)"/>
+              <TextBlock x:Name="TxtTotals" VerticalAlignment="Center" Margin="16,0,0,0" FontWeight="SemiBold"/>
+            </WrapPanel>
+          </Border>
+          <Border DockPanel.Dock="Top" Background="{DynamicResource CardBrush}" CornerRadius="10" Padding="8" Margin="0,0,0,10" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1">
+            <Expander Header="Στοιχεία δήλωσης Ε9 (σελίδα 1 του εντύπου)" IsExpanded="False">
+              <WrapPanel Margin="0,8,0,0">
+                <TextBlock Text="Δ.Ο.Υ.:" VerticalAlignment="Center"/><TextBox x:Name="E9Doy" Width="130" Margin="4,0,12,4" TextChanged="Meta_Changed"/>
+                <TextBlock Text="Έτος μεταβολών:" VerticalAlignment="Center"/><TextBox x:Name="E9Year" Width="60" Margin="4,0,12,4" TextChanged="Meta_Changed"/>
+                <TextBlock Text="Είδος δήλωσης:" VerticalAlignment="Center"/><ComboBox x:Name="E9Kind" Width="140" Margin="4,0,12,4" SelectionChanged="E9Kind_Changed"/>
+                <TextBlock Text="Όνομα:" VerticalAlignment="Center"/><TextBox x:Name="E9Name" Width="120" Margin="4,0,12,4" TextChanged="Meta_Changed"/>
+                <TextBlock Text="Πατρώνυμο:" VerticalAlignment="Center"/><TextBox x:Name="E9Patr" Width="120" Margin="4,0,12,4" TextChanged="Meta_Changed"/>
+                <TextBlock Text="Είδος/κατηγορία νομικού προσώπου:" VerticalAlignment="Center"/><TextBox x:Name="E9Legal" Width="200" Margin="4,0,12,4" TextChanged="Meta_Changed"/>
+                <TextBlock Text="Σημειώσεις φορολογούμενου:" VerticalAlignment="Center"/><TextBox x:Name="E9Notes" Width="300" Margin="4,0,12,4" TextChanged="Meta_Changed"/>
+                <TextBlock Text="Εκπρόσωπος – ιδιότητα:" VerticalAlignment="Center"/><TextBox x:Name="E9RepCap" Width="110" Margin="4,0,8,4" TextChanged="Meta_Changed"/>
+                <TextBlock Text="ΑΦΜ:" VerticalAlignment="Center"/><TextBox x:Name="E9RepAfm" Width="90" Margin="4,0,8,4" TextChanged="Meta_Changed"/>
+                <TextBlock Text="Επώνυμο:" VerticalAlignment="Center"/><TextBox x:Name="E9RepSur" Width="110" Margin="4,0,8,4" TextChanged="Meta_Changed"/>
+                <TextBlock Text="Όνομα:" VerticalAlignment="Center"/><TextBox x:Name="E9RepName" Width="100" Margin="4,0,8,4" TextChanged="Meta_Changed"/>
+                <TextBlock Text="Πατρώνυμο:" VerticalAlignment="Center"/><TextBox x:Name="E9RepPatr" Width="100" Margin="4,0,8,4" TextChanged="Meta_Changed"/>
+                <TextBlock Text="Αρ. ταυτότητας:" VerticalAlignment="Center"/><TextBox x:Name="E9RepId" Width="100" Margin="4,0,8,4" TextChanged="Meta_Changed"/>
+              </WrapPanel>
+            </Expander>
+          </Border>
+          <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition x:Name="FormCol" Width="340"/></Grid.ColumnDefinitions>
+            <DataGrid x:Name="Grid" AutoGenerateColumns="True" CanUserAddRows="False" AutoGeneratingColumn="Grid_AutoGeneratingColumn" BeginningEdit="Grid_BeginningEdit"/>
+            <GridSplitter Grid.Column="1" Width="6" HorizontalAlignment="Center" VerticalAlignment="Stretch" Background="Transparent" ResizeBehavior="PreviousAndNext"/>
+            <Border x:Name="FormBorder" Grid.Column="2" Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="10"><ContentControl x:Name="FormHost"/></Border>
+          </Grid>
+        </DockPanel>
+
+        <!-- ΕΝΦΙΑ -->
+        <DockPanel x:Name="PageEnfia" Visibility="Collapsed">
+          <Border DockPanel.Dock="Top" Background="{DynamicResource CardBrush}" CornerRadius="10" Padding="8" Margin="0,0,0,10" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1">
+            <WrapPanel><TextBlock Text="Έτος φορολογίας:" VerticalAlignment="Center"/>
+              <TextBox x:Name="YearBox" Width="70" Text="2026" Margin="6,0,12,0" TextChanged="Meta_Changed"/><TextBlock Text="Υποκείμενος:" VerticalAlignment="Center" Margin="0,0,6,0"/><ComboBox x:Name="HhEntity" Width="230" SelectedIndex="0" Margin="0,0,12,0" SelectionChanged="Meta_Changed"><ComboBoxItem Content="Φυσικό πρόσωπο"/><ComboBoxItem Content="Νομικό πρόσωπο / οντότητα (άρθρο 12)"/><ComboBoxItem Content="Μη κερδοσκοπικό Ν.Π.Δ.Δ./Ν.Π.Ι.Δ. (3,5‰)"/></ComboBox><Button Content="Υπολογισμός ΕΝΦΙΑ" Click="Calc_Click"/><Button Content="📋 Αντιγραφή" Click="CopyResult_Click" ToolTip="Αντιγραφή του αποτελέσματος στο πρόχειρο"/><Button Content="💾 Αποθήκευση .txt" Click="SaveResult_Click"/></WrapPanel>
+          </Border>
+          <Border DockPanel.Dock="Top" Background="{DynamicResource CardBrush}" CornerRadius="10" Padding="8" Margin="0,0,0,10" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1">
+            <Expander Header="Μείωση χαμηλού εισοδήματος (άρθρο 13 ΚΦΠ) — προαιρετικά" IsExpanded="False">
+              <WrapPanel Margin="0,8,0,0">
+                <CheckBox x:Name="HhUse" Content="Υπολογισμός μείωσης 50%/100%" Margin="0,4,16,4" VerticalAlignment="Center" Checked="Meta_Changed" Unchecked="Meta_Changed"/>
+                <TextBlock Text="Οικογενειακό εισόδημα (€):" VerticalAlignment="Center"/><TextBox x:Name="HhIncome" Width="90" Text="0" Margin="4,0,12,0" TextChanged="Meta_Changed"/>
+                <CheckBox x:Name="HhMarried" Content="Έγγαμος / σύμφωνο συμβίωσης" Margin="0,4,12,4" VerticalAlignment="Center" Checked="Meta_Changed" Unchecked="Meta_Changed"/>
+                <TextBlock Text="Εξαρτώμενα τέκνα:" VerticalAlignment="Center"/><TextBox x:Name="HhChildren" Width="40" Text="0" Margin="4,0,12,0" TextChanged="Meta_Changed"/>
+                <TextBlock Text="Λοιπά εξαρτώμενα μέλη:" VerticalAlignment="Center"/><TextBox x:Name="HhOther" Width="40" Text="0" Margin="4,0,12,0" TextChanged="Meta_Changed"/>
+                <CheckBox x:Name="HhDisab" Content="Αναπηρία ≥80% σε μέλος" Margin="0,4,12,4" VerticalAlignment="Center" Checked="Meta_Changed" Unchecked="Meta_Changed"/>
+                <CheckBox x:Name="HhResident" Content="Όλοι φορολογικοί κάτοικοι Ελλάδας" IsChecked="True" Margin="0,4,12,4" VerticalAlignment="Center" Checked="Meta_Changed" Unchecked="Meta_Changed"/>
+              </WrapPanel>
+            </Expander>
+          </Border>
+          <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="0,0,0,8">
+            <Button Content="📊 Σύγκριση ΕΝΦΙΑ ανά έτος (2014–2026)" Click="YearTable_Click" Padding="12,5" ToolTip="Υπολογίζει τον ΕΝΦΙΑ κάθε έτους με τον νόμο του έτους, με τα τρέχοντα στοιχεία ακινήτων"/>
+            <TextBlock Text="  με τα τρέχοντα στοιχεία ακινήτων (αξίες/τιμές ζώνης ίδιες κάθε έτος)" VerticalAlignment="Center" Foreground="{DynamicResource MutedBrush}"/>
+          </StackPanel>
+          <TextBox x:Name="Output" IsReadOnly="True" FontFamily="Consolas" VerticalScrollBarVisibility="Auto" TextWrapping="Wrap"/>
+        </DockPanel>
+
+        <!-- Κληρονομιά / Μεταβίβαση -->
+        <ContentPresenter x:Name="Host" Visibility="Collapsed"/>
+
+        <!-- Βάση κανόνων -->
+        <DockPanel x:Name="PageRules" Visibility="Collapsed">
+          <Border DockPanel.Dock="Top" Background="{DynamicResource CardBrush}" CornerRadius="10" Padding="12" Margin="0,0,0,10" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1">
+            <StackPanel><TextBlock x:Name="TxtRules" FontSize="15" FontWeight="SemiBold"/>
+              <WrapPanel Margin="0,8,0,0"><Button Content="Έλεγχος ενημέρωσης" Click="Update_Click"/>
+                <Button Content="⚖ Έλεγχος τροποποιήσεων νόμων" Click="LawCheck_Click" ToolTip="Ψάχνει για νέους νόμους/εγκυκλίους που μπορεί να αλλάζουν τους κανόνες"/><Button Content="🤖 Ενημέρωση κανόνων με Claude…" Click="AiUpdate_Click" ToolTip="Πακέτο ανάλυσης → Claude → έλεγχος αλλαγών → εφαρμογή με έγκριση"/></WrapPanel></StackPanel>
+          </Border>
+          <Border DockPanel.Dock="Top" Background="{DynamicResource CardBrush}" CornerRadius="10" Padding="12" Margin="0,0,0,10" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1">
+            <DockPanel>
+              <TextBlock DockPanel.Dock="Top" x:Name="TxtLawStatus" TextWrapping="Wrap" Text="Δεν έχει γίνει έλεγχος τροποποιήσεων νομοθεσίας σε αυτή τη συνεδρία." Margin="0,0,0,6"/>
+              <WrapPanel DockPanel.Dock="Bottom" Margin="0,6,0,0">
+                <Button Content="Άνοιγμα πηγής" Click="LawOpen_Click"/><Button Content="Σημείωση ως ελεγμένο" Click="LawAck_Click" ToolTip="Βγάζει την επιλεγμένη εκκρεμότητα (και το ΦΕΚ της από τη βιβλιοθήκη) όταν δεν χρειάζεται αλλαγή ή την έχετε ήδη ενσωματώσει. Για πολλά ΦΕΚ μαζί: «Ενημέρωση κανόνων με Claude»"/></WrapPanel>
+              <DockPanel><TextBox DockPanel.Dock="Bottom" x:Name="TxtAlertDetail" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" Height="130" Margin="0,6,0,0" FontFamily="Consolas" Text="Επιλέξτε μια εγγραφή για να δείτε την ανάλυση: ποιο άρθρο τροποποιείται, ποσά, ισχύς και ποιοι κανόνες επηρεάζονται."/><ListBox x:Name="ListAlerts" Visibility="Collapsed" Height="150" DisplayMemberPath="Title" SelectionChanged="ListAlerts_SelectionChanged"/></DockPanel>
+            </DockPanel>
+          </Border>
+          <Grid>
+            <Grid.Resources>
+              <DataTemplate x:Key="CovRowTemplate">
+                <Grid Margin="0,3">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="24"/><ColumnDefinition Width="190"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                  <TextBlock x:Name="ic" Text="{Binding Icon}" FontWeight="Bold" HorizontalAlignment="Center"/>
+                  <TextBlock x:Name="pd" Grid.Column="1" Text="{Binding Period}" FontWeight="SemiBold" TextWrapping="Wrap" Margin="0,0,10,0"/>
+                  <TextBlock x:Name="tx" Grid.Column="2" Text="{Binding Text}" TextWrapping="Wrap"/>
+                </Grid>
+                  <DataTemplate.Triggers>
+                    <DataTrigger Binding="{Binding Kind}" Value="header">
+                      <Setter TargetName="tx" Property="Grid.Column" Value="0"/><Setter TargetName="tx" Property="Grid.ColumnSpan" Value="3"/>
+                      <Setter TargetName="tx" Property="FontWeight" Value="Bold"/><Setter TargetName="tx" Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+                      <Setter TargetName="tx" Property="Margin" Value="0,8,0,0"/>
+                      <Setter TargetName="ic" Property="Visibility" Value="Collapsed"/><Setter TargetName="pd" Property="Visibility" Value="Collapsed"/>
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding Kind}" Value="note">
+                      <Setter TargetName="tx" Property="Grid.Column" Value="0"/><Setter TargetName="tx" Property="Grid.ColumnSpan" Value="3"/>
+                      <Setter TargetName="tx" Property="Foreground" Value="{DynamicResource MutedBrush}"/><Setter TargetName="tx" Property="FontSize" Value="11"/>
+                      <Setter TargetName="ic" Property="Visibility" Value="Collapsed"/><Setter TargetName="pd" Property="Visibility" Value="Collapsed"/>
+                    </DataTrigger>
+                    <DataTrigger Binding="{Binding Tone}" Value="ok"><Setter TargetName="ic" Property="Foreground" Value="{DynamicResource AccentBrush}"/></DataTrigger>
+                    <DataTrigger Binding="{Binding Tone}" Value="warn"><Setter TargetName="ic" Property="Foreground" Value="#C77700"/></DataTrigger>
+                    <DataTrigger Binding="{Binding Tone}" Value="bad"><Setter TargetName="ic" Property="Foreground" Value="#C0392B"/></DataTrigger>
+                  </DataTemplate.Triggers>
+              </DataTemplate>
+              <DataTemplate x:Key="ChangeRowTemplate">
+                <Grid Margin="0,4" ToolTip="{Binding Text}">
+                  <Grid.ColumnDefinitions><ColumnDefinition Width="86"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
+                  <TextBlock Text="{Binding Date}" FontWeight="SemiBold" Foreground="{DynamicResource AccentBrush}"/>
+                  <TextBlock Grid.Column="1" Text="{Binding Text}" TextWrapping="Wrap"/>
+                </Grid>
+              </DataTemplate>
+            </Grid.Resources>
+            <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
+            <DockPanel Margin="0,0,6,0">
+              <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4"><TextBlock x:Name="TxtSourcesHead" Text="Κάλυψη νομοθεσίας και πηγές" FontWeight="SemiBold" Margin="2,0,10,0" VerticalAlignment="Center"/><TextBox x:Name="FilterSources" ToolTip="Φίλτρο (αγνοεί τόνους και κεφαλαία)" TextChanged="FilterRules_Changed"/></DockPanel>
+              <Button DockPanel.Dock="Bottom" Content="📚 Νομικές πηγές εκτός σύνδεσης (ΦΕΚ, ΑΑΔΕ)…" Click="Sources_Click" Margin="0,6,0,0" HorizontalAlignment="Left"/>
+              <TextBlock DockPanel.Dock="Bottom" Margin="2,4,0,0" FontSize="11" Foreground="{DynamicResource MutedBrush}" Text="✔ επαληθευμένο · ◐ μερικώς ανεπαλήθευτο · ✗ δεν υποστηρίζεται (εμφανίζεται μήνυμα)"/>
+              <ListBox x:Name="ListSources" ItemTemplate="{StaticResource CovRowTemplate}" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
+            </DockPanel>
+            <DockPanel Grid.Column="1" Margin="6,0,0,0">
+              <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4"><TextBlock x:Name="TxtChangesHead" Text="Ιστορικό αλλαγών κανόνων" FontWeight="SemiBold" Margin="2,0,10,0" VerticalAlignment="Center"/><TextBox x:Name="FilterChanges" ToolTip="Φίλτρο (αγνοεί τόνους και κεφαλαία)" TextChanged="FilterRules_Changed"/></DockPanel>
+              <ListBox x:Name="ListChanges" ItemTemplate="{StaticResource ChangeRowTemplate}" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
+            </DockPanel>
+          </Grid>
+        </DockPanel>
+      </Grid>
+
+      <Border Grid.Row="2" Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="0,1,0,0" Padding="24,6">
+        <DockPanel>
+          <Grid x:Name="Busy" DockPanel.Dock="Left" Width="18" Height="18" Margin="0,0,10,0" VerticalAlignment="Center" Visibility="Collapsed" ToolTip="Εργασία σε εξέλιξη…" RenderTransformOrigin="0.5,0.5">
+            <Grid.RenderTransform><RotateTransform x:Name="BusyRot"/></Grid.RenderTransform>
+            <Ellipse Stroke="{DynamicResource LineBrush}" StrokeThickness="2.5"/>
+            <Path Stroke="{DynamicResource AccentBrush}" StrokeThickness="2.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M 9,1.25 A 7.75,7.75 0 0 1 16.75,9"/>
+          </Grid>
+          <TextBlock x:Name="Status" TextWrapping="Wrap" Text="Έτοιμο."/>
+        </DockPanel>
+      </Border>
+    </Grid>
+  </Grid>
+</Window>

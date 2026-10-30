@@ -1,0 +1,37 @@
+<UserControl x:Class="EnfiaPro.TransactionView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <StackPanel Margin="10">
+    <StackPanel Orientation="Horizontal" Margin="0,0,0,6">
+      <RadioButton x:Name="Sale" Content="Αγοραπωλησία" IsChecked="True" Margin="0,0,12,0"/>
+      <RadioButton x:Name="Auction" Content="Πλειστηριασμός (υπερθεματιστής)"/>
+    </StackPanel>
+    <StackPanel Orientation="Horizontal" Margin="0,2"><TextBlock Text="Ημερομηνία σύμβασης:" Width="250"/><DatePicker x:Name="TxDate" Width="150"/></StackPanel>
+    <StackPanel Orientation="Horizontal" Margin="0,2"><TextBlock Text="Τίμημα / τιμή κατακύρωσης €:" Width="250"/><TextBox x:Name="Price" Width="120"/></StackPanel>
+    <StackPanel Orientation="Horizontal" Margin="0,2"><TextBlock Text="Αντικειμενική αξία €:" Width="250"/><TextBox x:Name="Obj" Width="120"/></StackPanel>
+    <StackPanel Orientation="Horizontal" Margin="0,2"><TextBlock Text="Μειωμένος συντελεστής:" Width="250"/>
+      <ComboBox x:Name="Red" Width="380"><ComboBoxItem Content="Κανένας (πλήρης συντελεστής)" Tag="" IsSelected="True"/><ComboBoxItem Content="Ανταλλαγή ίσης αξίας (×0,5)" Tag="exchangeEqualValue"/><ComboBoxItem Content="Υποχρεωτική ανταλλαγή γειτονικών οικοπέδων (×0,5)" Tag="mandatoryPlotExchange"/><ComboBoxItem Content="Συγχώνευση ΑΕ/συνεταιρισμών (×0,5)" Tag="merger"/><ComboBoxItem Content="Αναγκαστική απαλλοτρίωση (×0,5)" Tag="expropriation"/><ComboBoxItem Content="Μεταβίβαση σε μέλη εταιρείας λόγω λύσης (×0,25)" Tag="companyDissolution"/><ComboBoxItem Content="Διανομή μεταξύ συγκυρίων (×0,25)" Tag="distributionAmongCoOwners"/></ComboBox></StackPanel>
+    <CheckBox x:Name="FireSvc" Content="Ακίνητο σε περιοχή με Πυροσβεστική Υπηρεσία – +2 μονάδες στους συντελεστές (ν.δ.3563/1956, συμβάσεις 6.10.1956–22.4.2010)" Margin="0,10,0,0"/>
+    <CheckBox x:Name="NewBuild" Content="Πρώτη μεταβίβαση νεόδμητου από κατασκευαστή (οικοδομική άδεια από 1.1.2006) – ΦΠΑ αντί ΦΜΑ" Margin="0,10,0,0"/>
+    <CheckBox x:Name="VatSusp" Content="Ο κατασκευαστής έχει υπαχθεί στην αναστολή ΦΠΑ (ΑΑΔΕ)" Margin="22,2,0,0" IsEnabled="{Binding IsChecked, ElementName=NewBuild}"/>
+    <CheckBox x:Name="Agri" Content="Αγορά γεωργικής/κτηνοτροφικής έκτασης από αγρότη (ειδική αγροτική απαλλαγή, άρθρα 46–47)" Margin="0,10,0,0"/>
+    <CheckBox x:Name="FhOn" Content="Ειδική απαλλαγή αγοράς πρώτης κατοικίας / οικοπέδου (άρθρα 40–44 ΚΦΠ)" Margin="0,10,0,2"/>
+    <StackPanel x:Name="FhPanel" Margin="22,0,0,0" IsEnabled="{Binding IsChecked, ElementName=FhOn}">
+      <StackPanel Orientation="Horizontal" Margin="0,2"><TextBlock Text="Οικογενειακή κατάσταση:" Width="240"/>
+        <ComboBox x:Name="FhStatus" Width="330" SelectedIndex="0"><ComboBoxItem Content="Άγαμος" Tag="S"/><ComboBoxItem Content="Έγγαμος / σύμφωνο συμβίωσης (ή χήρος/διαζευγμένος με επιμέλεια, άγαμη μητέρα)" Tag="M"/></ComboBox></StackPanel>
+      <StackPanel Orientation="Horizontal" Margin="0,2"><TextBlock Text="Τέκνα (ανήλικα/προστατευόμενα):" Width="240"/><TextBox x:Name="FhKids" Width="60" Text="0"/>
+        <CheckBox x:Name="FhRelative" Content="Πωλητής = σύζυγος ή συγγενής α΄ βαθμού (γονέας/τέκνο)" Margin="16,0,0,0" VerticalAlignment="Center"/>
+        <CheckBox x:Name="FhThrace" Content="Ξάνθη/Ροδόπη/Έβρος (άρθρο 45)" Margin="16,0,0,0" VerticalAlignment="Center"/>
+        <CheckBox x:Name="FhDis" Content="Αναπηρία ≥67% (αγοραστή ή τέκνου)" Margin="16,0,0,0" VerticalAlignment="Center"/></StackPanel>
+      <StackPanel Orientation="Horizontal" Margin="0,2"><CheckBox x:Name="FhPlot" Content="Αγορά οικοπέδου (όχι κατοικίας)" VerticalAlignment="Center"/>
+        <TextBlock Text="Ήδη κατεχόμενα ακίνητα (τ.μ.):" Margin="16,0,6,0" VerticalAlignment="Center"/><TextBox x:Name="FhOwned" Width="70" Text="0"/></StackPanel>
+    </StackPanel>
+    <Button Content="Υπολογισμός" Click="Calc" Margin="0,8" Padding="8,2" HorizontalAlignment="Left"/>
+    <Expander Header="Άρση απαλλαγής πρώτης κατοικίας (άρθρο 44)" Margin="0,8,0,0">
+      <StackPanel Margin="8,4">
+        <StackPanel Orientation="Horizontal" Margin="0,2"><TextBlock Text="Αξία που απαλλάχθηκε €:" Width="250"/><TextBox x:Name="CbEx" Width="110"/></StackPanel>
+        <StackPanel Orientation="Horizontal" Margin="0,2"><TextBlock Text="Συνολική αξία ακινήτου τότε €:" Width="250"/><TextBox x:Name="CbTot" Width="110"/></StackPanel>
+        <StackPanel Orientation="Horizontal" Margin="0,2"><TextBlock Text="Αξία / τίμημα τώρα €:" Width="250"/><TextBox x:Name="CbNow" Width="110"/></StackPanel>
+        <Button Content="Υπολογισμός άρσης" Click="CalcClawback" Margin="0,6" Padding="8,2" HorizontalAlignment="Left"/>
+      </StackPanel></Expander>
+    <TextBox x:Name="Out" Height="150" IsReadOnly="True" FontFamily="Consolas" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/>
+  </StackPanel>
+</UserControl>

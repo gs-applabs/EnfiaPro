@@ -1,0 +1,53 @@
+using System.IO;
+using System.IO.Compression;
+using EnfiaPro.Services;
+using Xunit;
+namespace EnfiaPro.Tests;
+
+[Collection("UserDataStatic")]
+public class UserDataTests
+{
+    static string Tmp() => Path.Combine(Path.GetTempPath(), "enfia-ud-" + Guid.NewGuid().ToString("N"));
+
+    [Fact] public void ExportThenImport_OnAnotherFolder_RestoresFilesAndSubfolders()
+    {
+        var a = Tmp(); var b = Tmp(); var zip = Tmp() + ".zip";
+        try
+        {
+            UserData.FolderOverride = a; Directory.CreateDirectory(Path.Combine(a, "sources")); File.WriteAllText(Path.Combine(a, "settings.json"), "{\"x\":1}"); File.WriteAllText(Path.Combine(a, "sources", "doc.md"), "Ελληνικά κείμενο");
+            File.WriteAllText(Path.Combine(a, "junk.tmp"), "tmp");
+            Assert.Equal(2, UserData.Export(zip));
+            UserData.FolderOverride = b; var (w, s) = UserData.Import(zip, false);
+            Assert.Equal(2, w); Assert.Equal(0, s);
+            Assert.Equal("Ελληνικά κείμενο", File.ReadAllText(Path.Combine(b, "sources", "doc.md"))); Assert.False(File.Exists(Path.Combine(b, "junk.tmp")));
+        }
+        finally { UserData.FolderOverride = null; foreach (var d in new[] { a, b }) try { Directory.Delete(d, true); } catch { } try { File.Delete(zip); } catch { } }
+    }
+    [Fact] public void Import_NoOverwrite_KeepsExisting_ThenOverwriteReplaces()
+    {
+        var a = Tmp(); var b = Tmp(); var zip = Tmp() + ".zip";
+        try
+        {
+            UserData.FolderOverride = a; Directory.CreateDirectory(a); File.WriteAllText(Path.Combine(a, "settings.json"), "NEW"); UserData.Export(zip);
+            UserData.FolderOverride = b; Directory.CreateDirectory(b); File.WriteAllText(Path.Combine(b, "settings.json"), "OLD");
+            var (w, s) = UserData.Import(zip, false); Assert.Equal((0, 1), (w, s)); Assert.Equal("OLD", File.ReadAllText(Path.Combine(b, "settings.json")));
+            UserData.Import(zip, true); Assert.Equal("NEW", File.ReadAllText(Path.Combine(b, "settings.json")));
+        }
+        finally { UserData.FolderOverride = null; foreach (var d in new[] { a, b }) try { Directory.Delete(d, true); } catch { } try { File.Delete(zip); } catch { } }
+    }
+    [Fact] public void Import_RejectsForeignZip_AndZipSlip()
+    {
+        var b = Tmp(); var foreign = Tmp() + ".zip"; var evil = Tmp() + ".zip";
+        try
+        {
+            UserData.FolderOverride = b;
+            using (var z = ZipFile.Open(foreign, ZipArchiveMode.Create)) z.CreateEntry("a.txt");
+            Assert.Throws<InvalidOperationException>(() => UserData.Import(foreign, true));
+            using (var z = ZipFile.Open(evil, ZipArchiveMode.Create)) { z.CreateEntry("_ENFIAPRO_BACKUP.txt"); using var w = new StreamWriter(z.CreateEntry("../evil.txt").Open()); w.Write("x"); }
+            Assert.Throws<InvalidOperationException>(() => UserData.Import(evil, true));
+            Assert.False(File.Exists(Path.Combine(Path.GetDirectoryName(b)!, "evil.txt")));
+        }
+        finally { UserData.FolderOverride = null; try { Directory.Delete(b, true); } catch { } try { File.Delete(foreign); File.Delete(evil); } catch { } }
+    }
+    [Fact] public void Export_WithoutFolder_Throws() { UserData.FolderOverride = Tmp(); try { Assert.Throws<InvalidOperationException>(() => UserData.Export(Tmp() + ".zip")); } finally { UserData.FolderOverride = null; } }
+}

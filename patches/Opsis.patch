@@ -1,0 +1,2343 @@
+diff --git a/MotionDeskStudio.csproj b/MotionDeskStudio.csproj
+index a7a4e4b..bd62665 100644
+--- a/MotionDeskStudio.csproj
++++ b/MotionDeskStudio.csproj
+@@ -53,6 +53,9 @@
+          το μάζευε ΚΑΙ εδώ (το tests\ είναι κάτω από τη ρίζα του repo, όπως και το src\), προσπαθώντας
+          να μεταγλωττίσει κώδικα xunit μέσα στο ίδιο το Opsis.exe. -->
+     <Compile Remove="tests\**" />
++    <!-- plugins-src: ξεχωριστά plugin projects (δικό τους csproj/obj) - να μην μπουν στο exe του host. -->
++    <Compile Remove="plugins-src\**" />
++    <None Remove="plugins-src\**" />
+   </ItemGroup>
+ 
+   <!-- Plugin contract (Opsis - Desktop Customization plugin mechanism). Plugins live in "plugins\<name>\" folders
+diff --git a/plugins-src/OpsisAppearance/AppearanceCore.cs b/plugins-src/OpsisAppearance/AppearanceCore.cs
+new file mode 100644
+index 0000000..ca4cd33
+--- /dev/null
++++ b/plugins-src/OpsisAppearance/AppearanceCore.cs
+@@ -0,0 +1,389 @@
++using System.Drawing;
++using System.Text.Json;
++using Microsoft.Win32;
++
++namespace OpsisAppearance;
++
++/// <summary>Sunrise / sunset (NOAA algorithm, good to about a minute) - drives the automatic Light/Dark switch.</summary>
++public static class Solar
++{
++    /// <summary>Local sunrise and sunset for a date. Returns null at polar day/night (the sun never rises or never sets).</summary>
++    public static (DateTime Sunrise, DateTime Sunset)? Compute(DateTime localDate, double latitude, double longitude, TimeZoneInfo? zone = null)
++    {
++        zone ??= TimeZoneInfo.Local;
++        int dayOfYear = localDate.DayOfYear;
++        double gamma = 2 * Math.PI / 365 * (dayOfYear - 1);
++        double eqTime = 229.18 * (0.000075 + 0.001868 * Math.Cos(gamma) - 0.032077 * Math.Sin(gamma)
++                                  - 0.014615 * Math.Cos(2 * gamma) - 0.040849 * Math.Sin(2 * gamma));
++        double decl = 0.006918 - 0.399912 * Math.Cos(gamma) + 0.070257 * Math.Sin(gamma)
++                      - 0.006758 * Math.Cos(2 * gamma) + 0.000907 * Math.Sin(2 * gamma)
++                      - 0.002697 * Math.Cos(3 * gamma) + 0.00148 * Math.Sin(3 * gamma);
++        double lat = latitude * Math.PI / 180;
++        double cosHa = Math.Cos(90.833 * Math.PI / 180) / (Math.Cos(lat) * Math.Cos(decl)) - Math.Tan(lat) * Math.Tan(decl);
++        if (cosHa is > 1 or < -1) return null;
++        double ha = Math.Acos(cosHa) * 180 / Math.PI;
++        double sunriseUtcMin = 720 - 4 * (longitude + ha) - eqTime;
++        double sunsetUtcMin = 720 - 4 * (longitude - ha) - eqTime;
++        var midnightUtc = new DateTime(localDate.Year, localDate.Month, localDate.Day, 0, 0, 0, DateTimeKind.Utc);
++        DateTime ToLocal(double utcMin)
++        {
++            var utc = midnightUtc.AddMinutes(utcMin);
++            return TimeZoneInfo.ConvertTimeFromUtc(utc, zone);
++        }
++        return (ToLocal(sunriseUtcMin), ToLocal(sunsetUtcMin));
++    }
++}
++
++/// <summary>Where a registry value lives. An interface so the engine can be unit-tested without touching the real registry.</summary>
++public interface IRegistryStore
++{
++    object? Get(string subKey, string name);
++    void Set(string subKey, string name, object value, RegistryValueKind kind);
++    void Delete(string subKey, string name);
++}
++
++public sealed class CurrentUserRegistry : IRegistryStore
++{
++    public object? Get(string subKey, string name)
++    {
++        using var k = Registry.CurrentUser.OpenSubKey(subKey);
++        return k?.GetValue(name);
++    }
++    public void Set(string subKey, string name, object value, RegistryValueKind kind)
++    {
++        using var k = Registry.CurrentUser.CreateSubKey(subKey);
++        k.SetValue(name, value, kind);
++    }
++    public void Delete(string subKey, string name)
++    {
++        using var k = Registry.CurrentUser.OpenSubKey(subKey, writable: true);
++        k?.DeleteValue(name, throwOnMissingValue: false);
++    }
++}
++
++public enum ThemeMode { Manual, AutoSun, AutoFixed }
++
++/// <summary>A complete "look": everything the plugin can change. A null member means "leave as it is".</summary>
++public sealed class Look
++{
++    public string Name { get; set; } = "";
++    public bool? Dark { get; set; }
++    public int? AccentRgb { get; set; }          // 0xRRGGBB
++    public bool? Transparency { get; set; }
++    public bool? AccentOnSurfaces { get; set; }  // accent colour on Start / taskbar / title bars
++    public bool? TaskbarCentered { get; set; }
++    public bool? ShowTaskView { get; set; }
++    public bool? ShowWidgets { get; set; }
++    public bool? ShowSearch { get; set; }
++}
++
++public sealed class AppearanceSettings
++{
++    public ThemeMode Mode { get; set; } = ThemeMode.Manual;
++    public double Latitude { get; set; } = 37.9838;     // Athens, like the Opsis weather defaults
++    public double Longitude { get; set; } = 23.7275;
++    public string LightAt { get; set; } = "07:00";
++    public string DarkAt { get; set; } = "19:00";
++    public int SunOffsetMinutes { get; set; } = 0;      // + later, - earlier
++    public List<Look> Presets { get; set; } = new();
++}
++
++/// <summary>Reads/writes the Windows appearance values. Everything is HKCU and reversible (see <see cref="Snapshot"/>).</summary>
++public sealed class AppearanceEngine
++{
++    public const string Personalize = @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
++    public const string Advanced = @"Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced";
++    public const string Search = @"Software\Microsoft\Windows\CurrentVersion\Search";
++    public const string Dwm = @"Software\Microsoft\Windows\DWM";
++    public const string Accent = @"Software\Microsoft\Windows\CurrentVersion\Explorer\Accent";
++    public const string Desktop = @"Control Panel\Desktop";
++
++    private readonly IRegistryStore _reg;
++    private readonly Action _broadcast;
++
++    public AppearanceEngine(IRegistryStore reg, Action? broadcast = null)
++    {
++        _reg = reg;
++        _broadcast = broadcast ?? Broadcaster.SettingsChanged;
++    }
++
++    // ---- reading ---------------------------------------------------------------------------------------------
++
++    private bool Flag(string key, string name, bool whenMissing) => _reg.Get(key, name) is int v ? v != 0 : whenMissing;
++
++    public bool IsDark => !Flag(Personalize, "AppsUseLightTheme", true);
++
++    public Look ReadCurrent() => new()
++    {
++        Name = "Current",
++        Dark = IsDark,
++        Transparency = Flag(Personalize, "EnableTransparency", true),
++        AccentOnSurfaces = Flag(Personalize, "ColorPrevalence", false),
++        TaskbarCentered = _reg.Get(Advanced, "TaskbarAl") is not int al || al == 1,
++        ShowTaskView = Flag(Advanced, "ShowTaskViewButton", true),
++        ShowWidgets = Flag(Advanced, "TaskbarDa", true),
++        ShowSearch = !(_reg.Get(Search, "SearchboxTaskbarMode") is int sm && sm == 0),
++        AccentRgb = ReadAccent(),
++    };
++
++    public int? ReadAccent()
++    {
++        // DWM AccentColor is stored as 0xAABBGGRR.
++        if (_reg.Get(Dwm, "AccentColor") is int abgr) return ((abgr & 0xFF) << 16) | (abgr & 0xFF00) | ((abgr >> 16) & 0xFF);
++        return null;
++    }
++
++    // ---- writing ---------------------------------------------------------------------------------------------
++
++    /// <summary>The values this engine can touch: used to back them up before the first change.</summary>
++    private static readonly (string Key, string Name)[] Touched =
++    {
++        (Personalize, "AppsUseLightTheme"), (Personalize, "SystemUsesLightTheme"), (Personalize, "EnableTransparency"),
++        (Personalize, "ColorPrevalence"), (Advanced, "TaskbarAl"), (Advanced, "ShowTaskViewButton"), (Advanced, "TaskbarDa"),
++        (Search, "SearchboxTaskbarMode"), (Dwm, "AccentColor"), (Dwm, "ColorizationColor"), (Dwm, "AccentColorInactive"),
++        (Accent, "AccentColorMenu"), (Accent, "StartColorMenu"), (Accent, "AccentPalette"), (Desktop, "AutoColorization"),
++    };
++
++    public sealed class SnapshotEntry { public string Key { get; set; } = ""; public string Name { get; set; } = ""; public string? Kind { get; set; } public string? Text { get; set; } }
++
++    /// <summary>Captures every value this engine can change. Missing values are recorded as missing and deleted again on restore.</summary>
++    public List<SnapshotEntry> Snapshot()
++    {
++        var list = new List<SnapshotEntry>();
++        foreach (var (key, name) in Touched)
++        {
++            var v = _reg.Get(key, name);
++            list.Add(v switch
++            {
++                null => new SnapshotEntry { Key = key, Name = name },
++                int i => new SnapshotEntry { Key = key, Name = name, Kind = "DWord", Text = i.ToString() },
++                byte[] b => new SnapshotEntry { Key = key, Name = name, Kind = "Binary", Text = Convert.ToHexString(b) },
++                _ => new SnapshotEntry { Key = key, Name = name, Kind = "String", Text = v.ToString() },
++            });
++        }
++        return list;
++    }
++
++    public void Restore(IEnumerable<SnapshotEntry> snapshot)
++    {
++        foreach (var e in snapshot)
++        {
++            try
++            {
++                switch (e.Kind)
++                {
++                    case null: _reg.Delete(e.Key, e.Name); break;
++                    case "DWord": _reg.Set(e.Key, e.Name, int.Parse(e.Text!), RegistryValueKind.DWord); break;
++                    case "Binary": _reg.Set(e.Key, e.Name, Convert.FromHexString(e.Text!), RegistryValueKind.Binary); break;
++                    default: _reg.Set(e.Key, e.Name, e.Text ?? "", RegistryValueKind.String); break;
++                }
++            }
++            catch (Exception) { /* a value we cannot restore must not stop the others */ }
++        }
++        _broadcast();
++    }
++
++    private void SetFlag(string key, string name, bool value) => _reg.Set(key, name, value ? 1 : 0, RegistryValueKind.DWord);
++
++    public void SetDark(bool dark)
++    {
++        SetFlag(Personalize, "AppsUseLightTheme", !dark);
++        SetFlag(Personalize, "SystemUsesLightTheme", !dark);
++    }
++
++    /// <summary>Applies a look. Null members are left untouched. Broadcasts the change once at the end so Windows redraws live.</summary>
++    public void Apply(Look look)
++    {
++        if (look.Dark is bool d) SetDark(d);
++        if (look.Transparency is bool t) SetFlag(Personalize, "EnableTransparency", t);
++        if (look.AccentOnSurfaces is bool a) SetFlag(Personalize, "ColorPrevalence", a);
++        if (look.AccentRgb is int rgb) SetAccent(rgb);
++        if (look.TaskbarCentered is bool c) _reg.Set(Advanced, "TaskbarAl", c ? 1 : 0, RegistryValueKind.DWord);
++        if (look.ShowTaskView is bool tv) SetFlag(Advanced, "ShowTaskViewButton", tv);
++        if (look.ShowWidgets is bool w) SetFlag(Advanced, "TaskbarDa", w);
++        if (look.ShowSearch is bool s) _reg.Set(Search, "SearchboxTaskbarMode", s ? 2 : 0, RegistryValueKind.DWord);
++        _broadcast();
++    }
++
++    /// <summary>Sets the system accent colour the way Settings does (DWM + Explorer\Accent + the 8-colour palette).</summary>
++    public void SetAccent(int rgb)
++    {
++        int r = (rgb >> 16) & 0xFF, g = (rgb >> 8) & 0xFF, b = rgb & 0xFF;
++        int abgr = unchecked((int)0xFF000000) | (b << 16) | (g << 8) | r;     // AccentColor / AccentColorMenu / StartColorMenu: AABBGGRR
++        int argb = unchecked((int)0xC4000000) | (r << 16) | (g << 8) | b;     // ColorizationColor: AARRGGBB
++        _reg.Set(Dwm, "AccentColor", abgr, RegistryValueKind.DWord);
++        _reg.Set(Dwm, "ColorizationColor", argb, RegistryValueKind.DWord);
++        _reg.Set(Dwm, "AccentColorInactive", unchecked((int)0xFF000000) | (0x40 << 16) | (0x40 << 8) | 0x40, RegistryValueKind.DWord);
++        _reg.Set(Accent, "AccentColorMenu", abgr, RegistryValueKind.DWord);
++        _reg.Set(Accent, "StartColorMenu", Shade(rgb, -0.25), RegistryValueKind.DWord);
++        _reg.Set(Accent, "AccentPalette", Palette(rgb), RegistryValueKind.Binary);
++        _reg.Set(Desktop, "AutoColorization", "0", RegistryValueKind.String);   // do not let Windows re-pick from the wallpaper
++    }
++
++    // ---- colour maths ----------------------------------------------------------------------------------------
++
++    /// <summary>The 8 x RGBA accent palette Windows keeps: 3 lighter shades, the accent, 3 darker shades, one neutral.</summary>
++    public static byte[] Palette(int rgb)
++    {
++        var shades = new[] { 0.60, 0.40, 0.20, 0.0, -0.20, -0.40, -0.60 };
++        var bytes = new List<byte>();
++        foreach (var amount in shades)
++        {
++            int c = amount == 0 ? rgb : ShadeRgb(rgb, amount);
++            bytes.Add((byte)((c >> 16) & 0xFF)); bytes.Add((byte)((c >> 8) & 0xFF)); bytes.Add((byte)(c & 0xFF)); bytes.Add(0);
++        }
++        bytes.AddRange(new byte[] { 0x88, 0x17, 0x98, 0x00 });
++        return bytes.ToArray();
++    }
++
++    /// <summary>Lightens (amount > 0) or darkens (amount &lt; 0) an 0xRRGGBB colour by mixing with white or black.</summary>
++    public static int ShadeRgb(int rgb, double amount)
++    {
++        int r = (rgb >> 16) & 0xFF, g = (rgb >> 8) & 0xFF, b = rgb & 0xFF;
++        double target = amount >= 0 ? 255 : 0, k = Math.Abs(amount);
++        int Mix(int v) => (int)Math.Round(v + (target - v) * k);
++        return (Mix(r) << 16) | (Mix(g) << 8) | Mix(b);
++    }
++
++    private static int Shade(int rgb, double amount)
++    {
++        int c = ShadeRgb(rgb, amount);
++        int r = (c >> 16) & 0xFF, g = (c >> 8) & 0xFF, b = c & 0xFF;
++        return unchecked((int)0xFF000000) | (b << 16) | (g << 8) | r;
++    }
++
++    /// <summary>Dominant, pleasant accent of an image: the most "colourful" hue bucket, brightened if it is too dark to read.</summary>
++    public static int? DominantAccent(Bitmap source)
++    {
++        const int size = 48;
++        using var small = new Bitmap(size, size);
++        using (var g = Graphics.FromImage(small))
++        {
++            g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBilinear;
++            g.DrawImage(source, 0, 0, size, size);
++        }
++        var weight = new double[12];
++        var rs = new double[12]; var gs = new double[12]; var bs = new double[12];
++        for (int y = 0; y < size; y++)
++            for (int x = 0; x < size; x++)
++            {
++                var c = small.GetPixel(x, y);
++                float sat = c.GetSaturation(), light = c.GetBrightness();
++                if (sat < 0.25f || light < 0.12f || light > 0.92f) continue;   // ignore greys, near-black and near-white
++                int bucket = Math.Min(11, (int)(c.GetHue() / 30f));
++                double w = sat * (1 - Math.Abs(light - 0.5) * 1.2);
++                weight[bucket] += w; rs[bucket] += c.R * w; gs[bucket] += c.G * w; bs[bucket] += c.B * w;
++            }
++        int best = Array.IndexOf(weight, weight.Max());
++        if (weight[best] <= 0) return null;
++        int r = (int)(rs[best] / weight[best]), gr = (int)(gs[best] / weight[best]), b = (int)(bs[best] / weight[best]);
++        var avg = Color.FromArgb(r, gr, b);
++        if (avg.GetBrightness() < 0.35f) { int lifted = ShadeRgb((r << 16) | (gr << 8) | b, 0.25); return lifted; }
++        return (r << 16) | (gr << 8) | b;
++    }
++
++    public int? WallpaperAccent()
++    {
++        try
++        {
++            if (_reg.Get(Desktop, "WallPaper") is not string path || !File.Exists(path)) return null;
++            using var bmp = new Bitmap(path);
++            return DominantAccent(bmp);
++        }
++        catch (Exception) { return null; }
++    }
++
++    /// <summary>Whether it is "night" now for the chosen schedule.</summary>
++    public static bool ShouldBeDark(AppearanceSettings s, DateTime now, TimeZoneInfo? zone = null)
++    {
++        TimeSpan lightAt, darkAt;
++        if (s.Mode == ThemeMode.AutoSun && Solar.Compute(now.Date, s.Latitude, s.Longitude, zone) is { } sun)
++        {
++            lightAt = sun.Sunrise.TimeOfDay + TimeSpan.FromMinutes(s.SunOffsetMinutes);
++            darkAt = sun.Sunset.TimeOfDay + TimeSpan.FromMinutes(s.SunOffsetMinutes);
++        }
++        else
++        {
++            TimeSpan.TryParse(s.LightAt, out lightAt); if (lightAt == default) lightAt = TimeSpan.FromHours(7);
++            TimeSpan.TryParse(s.DarkAt, out darkAt); if (darkAt == default) darkAt = TimeSpan.FromHours(19);
++        }
++        var t = now.TimeOfDay;
++        return lightAt <= darkAt ? !(t >= lightAt && t < darkAt) : (t >= darkAt && t < lightAt);
++    }
++
++    // ---- built-in looks --------------------------------------------------------------------------------------
++
++    public static List<Look> BuiltInLooks() => new()
++    {
++        new Look { Name = "Day", Dark = false, Transparency = true, AccentRgb = 0x0078D4 },
++        new Look { Name = "Night", Dark = true, Transparency = true, AccentRgb = 0x8764B8 },
++        new Look { Name = "Focus", Dark = true, Transparency = false, AccentOnSurfaces = false, ShowTaskView = false, ShowWidgets = false, ShowSearch = false },
++        new Look { Name = "Classic taskbar", TaskbarCentered = false, ShowTaskView = true, ShowSearch = true },
++    };
++}
++
++public static class Broadcaster
++{
++    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, SetLastError = true)]
++    private static extern IntPtr SendMessageTimeout(IntPtr hWnd, uint msg, IntPtr wParam, string lParam, uint flags, uint timeout, out IntPtr result);
++
++    /// <summary>Tells every window the theme/colours changed so apps and Explorer redraw immediately.</summary>
++    public static void SettingsChanged()
++    {
++        const uint WM_SETTINGCHANGE = 0x1A, SMTO_ABORTIFHUNG = 0x2;
++        var hwndBroadcast = new IntPtr(0xFFFF);
++        foreach (var area in new[] { "ImmersiveColorSet", "WindowsThemeElement", "TraySettings" })
++            SendMessageTimeout(hwndBroadcast, WM_SETTINGCHANGE, IntPtr.Zero, area, SMTO_ABORTIFHUNG, 1500, out _);
++    }
++}
++
++/// <summary>Plugin data on disk: settings + the one-time backup of the original values.</summary>
++public sealed class AppearanceStore
++{
++    private static string Folder
++    {
++        get
++        {
++            string? dir = Environment.GetEnvironmentVariable("OPSIS_APPDATA");
++            if (string.IsNullOrWhiteSpace(dir)) dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Opsis");
++            Directory.CreateDirectory(dir);
++            return dir;
++        }
++    }
++    private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
++    private static string SettingsPath => Path.Combine(Folder, "appearance.json");
++    private static string BackupPath => Path.Combine(Folder, "appearance-original.json");
++
++    public AppearanceSettings Load()
++    {
++        try { if (File.Exists(SettingsPath)) return JsonSerializer.Deserialize<AppearanceSettings>(File.ReadAllText(SettingsPath)) ?? new(); }
++        catch (Exception) { }
++        return new();
++    }
++
++    public void Save(AppearanceSettings s)
++    {
++        try
++        {
++            string tmp = SettingsPath + ".tmp";
++            File.WriteAllText(tmp, JsonSerializer.Serialize(s, Json));
++            if (File.Exists(SettingsPath)) File.Replace(tmp, SettingsPath, null); else File.Move(tmp, SettingsPath);
++        }
++        catch (Exception) { }
++    }
++
++    public bool HasBackup => File.Exists(BackupPath);
++
++    /// <summary>Saved ONCE (the first time the plugin changes anything) so the user can always return to what they had.</summary>
++    public void SaveBackupOnce(List<AppearanceEngine.SnapshotEntry> snapshot)
++    {
++        if (HasBackup) return;
++        try { File.WriteAllText(BackupPath, JsonSerializer.Serialize(snapshot, Json)); } catch (Exception) { }
++    }
++
++    public List<AppearanceEngine.SnapshotEntry>? LoadBackup()
++    {
++        try { return HasBackup ? JsonSerializer.Deserialize<List<AppearanceEngine.SnapshotEntry>>(File.ReadAllText(BackupPath)) : null; }
++        catch (Exception) { return null; }
++    }
++}
+diff --git a/plugins-src/OpsisAppearance/AppearancePlugin.cs b/plugins-src/OpsisAppearance/AppearancePlugin.cs
+new file mode 100644
+index 0000000..55e8617
+--- /dev/null
++++ b/plugins-src/OpsisAppearance/AppearancePlugin.cs
+@@ -0,0 +1,388 @@
++using OpsisNewsCrawler.Plugin.Abstractions;
++
++namespace OpsisAppearance;
++
++/// <summary>
++/// "Opsis Appearance" - changes the look of the Windows environment itself: automatic Light/Dark at sunrise/sunset,
++/// accent colour (also from the wallpaper), taskbar alignment and buttons, transparency, one-click looks and a full
++/// restore of the user's original values. Everything is per-user (HKCU) and reversible.
++/// Low-end friendly: no threads, no polling unless an automatic schedule is on (then ONE 60 s timer).
++/// </summary>
++public sealed class OpsisAppearancePlugin : IOpsisNewsCrawlerPlugin, IPluginProfileAware
++{
++    public const string NavigationKey = "OpsisAppearance";
++
++    private readonly AppearanceStore _store = new();
++    private readonly AppearanceEngine _engine;
++    private AppearanceSettings _settings = new();
++    private System.Windows.Forms.Timer? _timer;
++    private bool _greek = true;
++    private Palette _pal = Palette.Dark;
++    private AppearancePage? _page;
++
++    public OpsisAppearancePlugin() : this(new CurrentUserRegistry()) { }
++    internal OpsisAppearancePlugin(IRegistryStore registry) { _engine = new AppearanceEngine(registry); }
++
++    public event Action<string>? NavigationRequested;
++
++    public string Id => "giorstergiopoulos.opsisappearance";
++    public string Name => "Opsis Appearance";
++    public string Version => "1.0.0";
++
++    public void Start()
++    {
++        _settings = _store.Load();
++        if (_settings.Presets.Count == 0) { _settings.Presets = AppearanceEngine.BuiltInLooks(); _store.Save(_settings); }
++        ApplySchedule(force: true);
++        UpdateTimer();
++    }
++
++    public void Stop() { _timer?.Stop(); _timer?.Dispose(); _timer = null; }
++    public void Pause() => _timer?.Stop();
++    public void Resume() { UpdateTimer(); ApplySchedule(force: false); }
++    public void Refresh() { _settings = _store.Load(); ApplySchedule(force: true); UpdateTimer(); _page?.RefreshAll(); }
++    public void SetMode(string mode) { }
++    public void SetPosition(string position) { }
++    public void SetHardwareProfile(string tier) { }
++
++    public void SetLanguage(string code) { _greek = code == "el"; _page?.ApplyLanguage(_greek); }
++
++    public void SetTheme(bool dark, int background, int surface, int border, int text, int textMuted, int accent, double opacity)
++    {
++        static Color Opaque(int argb) => Color.FromArgb(255, Color.FromArgb(argb));
++        _pal = new Palette(Opaque(background), Opaque(surface), Opaque(border), Opaque(text), Opaque(textMuted), Opaque(accent));
++        _page?.ApplyPalette(_pal);
++    }
++
++    public PluginAboutInfo GetAboutInfo() => new(
++        Name, Version,
++        "Αλλάζει την εμφάνιση των ίδιων των Windows: αυτόματο Light/Dark με ανατολή/δύση, χρώμα accent (και από το wallpaper), taskbar, διαφάνειες, έτοιμες εμφανίσεις και πλήρης επαναφορά.",
++        "Changes the look of Windows itself: automatic Light/Dark at sunrise/sunset, accent colour (also from the wallpaper), taskbar, transparency, one-click looks and full restore.",
++        "Opsis Team", "MIT",
++        new[]
++        {
++            new PluginAboutSection("Ασφάλεια", "Safety",
++                "Αλλάζει μόνο ρυθμίσεις του τρέχοντος χρήστη (HKCU). Την πρώτη αλλαγή αποθηκεύει αντίγραφο των αρχικών τιμών· το κουμπί «Επαναφορά» τις γυρνά πίσω.\n" +
++                "Only per-user (HKCU) settings. The first change saves a copy of your original values; Restore puts them back."),
++            new PluginAboutSection("Αυτόματο θέμα", "Automatic theme",
++                "Υπολογίζει ανατολή/δύση από γεωγραφικό πλάτος/μήκος (προεπιλογή Αθήνα) ή χρησιμοποιεί σταθερές ώρες. Ένας μόνο timer ανά λεπτό, μόνο όταν είναι ενεργό.\n" +
++                "Sunrise/sunset from latitude/longitude (Athens by default) or fixed times. One 60 s timer, only while automatic mode is on.")
++        });
++
++    public IReadOnlyList<PluginMenuItem> GetTrayMenuItems() => new[]
++    {
++        new PluginMenuItem("appearance.toggle", "Εναλλαγή Light/Dark", "Toggle Light/Dark", () => { try { Backup(); _engine.SetDark(!_engine.IsDark); Broadcaster.SettingsChanged(); _page?.RefreshAll(); } catch (Exception) { } }),
++        new PluginMenuItem("appearance.open", "Εμφάνιση Windows…", "Windows appearance…", () => NavigationRequested?.Invoke(NavigationKey)),
++    };
++
++    public IReadOnlyList<PluginNavigationItem> GetNavigationItems() => new[]
++    {
++        new PluginNavigationItem(NavigationKey, "Εμφάνιση Windows", "Windows appearance", CreatePage, Order: 310)
++    };
++
++    private Control CreatePage()
++    {
++        _page = new AppearancePage(this, _pal, _greek);
++        return _page;
++    }
++
++    // ---- shared by the page ------------------------------------------------------------------------------------
++
++    internal AppearanceEngine Engine => _engine;
++    internal AppearanceStore Store => _store;
++    internal AppearanceSettings Settings => _settings;
++
++    /// <summary>Saves the user's original values once, before the plugin changes anything.</summary>
++    internal void Backup()
++    {
++        if (!_store.HasBackup) _store.SaveBackupOnce(_engine.Snapshot());
++    }
++
++    internal void SaveSettings() { _store.Save(_settings); UpdateTimer(); ApplySchedule(force: true); }
++
++    internal void RestoreOriginal()
++    {
++        var backup = _store.LoadBackup();
++        if (backup != null) _engine.Restore(backup);   // Restore skips values it cannot write instead of throwing
++    }
++
++    internal void ApplySchedule(bool force)
++    {
++        if (_settings.Mode == ThemeMode.Manual) return;
++        try
++        {
++            bool wantDark = AppearanceEngine.ShouldBeDark(_settings, DateTime.Now);
++            if (wantDark == _engine.IsDark) return;
++            Backup();
++            _engine.SetDark(wantDark);
++            Broadcaster.SettingsChanged();
++            _page?.RefreshAll();
++        }
++        catch (Exception)
++        {
++            // A locked-down PC (policy, no registry write access) must never make the host drop the plugin: the page shows the
++            // current state and the manual buttons report the error to the user.
++        }
++    }
++
++    private void UpdateTimer()
++    {
++        bool need = _settings.Mode != ThemeMode.Manual;
++        if (!need) { _timer?.Stop(); return; }
++        if (_timer == null)
++        {
++            _timer = new System.Windows.Forms.Timer { Interval = 60_000 };
++            _timer.Tick += (_, _) => ApplySchedule(force: false);
++        }
++        _timer.Start();
++    }
++}
++
++internal sealed record Palette(Color Bg, Color Surface, Color Border, Color Text, Color Muted, Color Accent)
++{
++    public static readonly Palette Dark = new(Color.FromArgb(18, 22, 32), Color.FromArgb(28, 34, 48), Color.FromArgb(52, 62, 84),
++        Color.FromArgb(235, 240, 250), Color.FromArgb(150, 160, 180), Color.FromArgb(0, 200, 230));
++}
++
++internal sealed class AppearancePage : UserControl
++{
++    private readonly OpsisAppearancePlugin _p;
++    private bool _greek;
++    private Palette _pal;
++    private bool _loading;
++
++    private readonly FlowLayoutPanel _flow = new() { Dock = DockStyle.Fill, FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true, Padding = new Padding(16, 12, 16, 12) };
++    private readonly List<Label> _headings = new(), _texts = new();
++    private readonly List<Button> _buttons = new();
++    private readonly List<CheckBox> _checks = new();
++    private readonly List<RadioButton> _radios = new();
++
++    private readonly Label _status = new() { AutoSize = true, Font = new Font("Segoe UI Semibold", 11f), MaximumSize = new Size(760, 0) };
++    private readonly RadioButton _manual = new() { AutoSize = true }, _autoSun = new() { AutoSize = true }, _autoFixed = new() { AutoSize = true };
++    private readonly Button _lightNow = new(), _darkNow = new();
++    private readonly TextBox _lightAt = new() { Width = 64 }, _darkAt = new() { Width = 64 };
++    private readonly NumericUpDown _lat = new() { DecimalPlaces = 4, Minimum = -90, Maximum = 90, Width = 90 }, _lon = new() { DecimalPlaces = 4, Minimum = -180, Maximum = 180, Width = 90 }, _offset = new() { Minimum = -180, Maximum = 180, Width = 64 };
++    private readonly FlowLayoutPanel _swatches = new() { AutoSize = true, MaximumSize = new Size(760, 0), WrapContents = true };
++    private readonly Button _pick = new(), _fromWall = new();
++    private readonly CheckBox _transp = new(), _accentSurf = new(), _centered = new(), _search = new(), _taskView = new(), _widgets = new();
++    private readonly FlowLayoutPanel _looks = new() { AutoSize = true };
++    private readonly Button _saveLook = new(), _restore = new();
++    private readonly Label _hSchedule = new(), _hAccent = new(), _hTaskbar = new(), _hLooks = new();
++    private readonly Label _tLight = new(), _tDark = new(), _tLat = new(), _tLon = new(), _tOff = new(), _tSafety = new();
++
++    private static readonly int[] SwatchColors =
++    {
++        0x0078D4, 0x0099BC, 0x00B294, 0x10893E, 0x7A7574, 0xFF8C00, 0xF7630C, 0xE74856, 0xE3008C, 0x8764B8, 0x744DA9, 0x6B69D6,
++    };
++
++    public AppearancePage(OpsisAppearancePlugin plugin, Palette pal, bool greek)
++    {
++        _p = plugin; _pal = pal; _greek = greek;
++        DoubleBuffered = true; Dock = DockStyle.Fill;
++        Controls.Add(_flow);
++        _headings.AddRange(new[] { _hSchedule, _hAccent, _hTaskbar, _hLooks });
++        _texts.AddRange(new[] { _tLight, _tDark, _tLat, _tLon, _tOff, _tSafety });
++        _radios.AddRange(new[] { _manual, _autoSun, _autoFixed });
++        _checks.AddRange(new[] { _transp, _accentSurf, _centered, _search, _taskView, _widgets });
++        _buttons.AddRange(new[] { _lightNow, _darkNow, _pick, _fromWall, _saveLook, _restore });
++        foreach (var h in _headings) { h.AutoSize = true; h.Font = new Font("Segoe UI Semibold", 12f); h.Margin = new Padding(0, 14, 0, 4); }
++        foreach (var t in _texts) { t.AutoSize = true; t.Margin = new Padding(0, 6, 4, 0); }
++        _tSafety.MaximumSize = new Size(760, 0);
++
++        _flow.Controls.Add(_status);
++        _flow.Controls.Add(_hSchedule);
++        _flow.Controls.Add(Row(_manual, _autoSun, _autoFixed));
++        _flow.Controls.Add(Row(_lightNow, _darkNow));
++        _flow.Controls.Add(Row(_tLight, _lightAt, _tDark, _darkAt));
++        _flow.Controls.Add(Row(_tLat, _lat, _tLon, _lon, _tOff, _offset));
++        _flow.Controls.Add(_hAccent);
++        _flow.Controls.Add(_swatches);
++        _flow.Controls.Add(Row(_pick, _fromWall));
++        _flow.Controls.Add(_hTaskbar);
++        _flow.Controls.Add(Row(_transp, _accentSurf));
++        _flow.Controls.Add(Row(_centered, _search, _taskView, _widgets));
++        _flow.Controls.Add(_hLooks);
++        _flow.Controls.Add(_looks);
++        _flow.Controls.Add(Row(_saveLook, _restore));
++        _flow.Controls.Add(_tSafety);
++
++        foreach (int rgb in SwatchColors)
++        {
++            var b = new Button { Width = 34, Height = 34, FlatStyle = FlatStyle.Flat, BackColor = Color.FromArgb(255, Color.FromArgb(rgb)), Margin = new Padding(0, 0, 6, 6), Tag = rgb };
++            b.FlatAppearance.BorderSize = 0;
++            b.Click += (_, _) => Do(() => _p.Engine.Apply(new Look { AccentRgb = rgb }));
++            _swatches.Controls.Add(b);
++        }
++
++        _manual.CheckedChanged += (_, _) => ModeChanged(ThemeMode.Manual, _manual);
++        _autoSun.CheckedChanged += (_, _) => ModeChanged(ThemeMode.AutoSun, _autoSun);
++        _autoFixed.CheckedChanged += (_, _) => ModeChanged(ThemeMode.AutoFixed, _autoFixed);
++        _lightNow.Click += (_, _) => Do(() => _p.Engine.Apply(new Look { Dark = false }));
++        _darkNow.Click += (_, _) => Do(() => _p.Engine.Apply(new Look { Dark = true }));
++        _lightAt.Leave += (_, _) => SaveSchedule(); _darkAt.Leave += (_, _) => SaveSchedule();
++        _lat.ValueChanged += (_, _) => SaveSchedule(); _lon.ValueChanged += (_, _) => SaveSchedule(); _offset.ValueChanged += (_, _) => SaveSchedule();
++        _pick.Click += (_, _) =>
++        {
++            using var dlg = new ColorDialog { FullOpen = true };
++            if (dlg.ShowDialog(this) == DialogResult.OK) Do(() => _p.Engine.Apply(new Look { AccentRgb = (dlg.Color.R << 16) | (dlg.Color.G << 8) | dlg.Color.B }));
++        };
++        _fromWall.Click += (_, _) =>
++        {
++            int? c = _p.Engine.WallpaperAccent();
++            if (c == null) { MessageBox.Show(this, _greek ? "Δεν βρέθηκε χρώμα στο wallpaper (συμπαγές χρώμα ή αρχείο που λείπει)." : "No usable colour found in the wallpaper (solid colour or missing file).", "Opsis Appearance"); return; }
++            Do(() => _p.Engine.Apply(new Look { AccentRgb = c }));
++        };
++        _transp.Click += (_, _) => Do(() => _p.Engine.Apply(new Look { Transparency = _transp.Checked }));
++        _accentSurf.Click += (_, _) => Do(() => _p.Engine.Apply(new Look { AccentOnSurfaces = _accentSurf.Checked }));
++        _centered.Click += (_, _) => Do(() => _p.Engine.Apply(new Look { TaskbarCentered = _centered.Checked }));
++        _search.Click += (_, _) => Do(() => _p.Engine.Apply(new Look { ShowSearch = _search.Checked }));
++        _taskView.Click += (_, _) => Do(() => _p.Engine.Apply(new Look { ShowTaskView = _taskView.Checked }));
++        _widgets.Click += (_, _) => Do(() => _p.Engine.Apply(new Look { ShowWidgets = _widgets.Checked }));
++        _saveLook.Click += (_, _) => SaveCurrentLook();
++        _restore.Click += (_, _) =>
++        {
++            if (!_p.Store.HasBackup) { MessageBox.Show(this, _greek ? "Δεν έχει γίνει καμία αλλαγή από το plugin ακόμη." : "The plugin has not changed anything yet.", "Opsis Appearance"); return; }
++            _p.RestoreOriginal(); RefreshAll();
++        };
++
++        ApplyLanguage(greek);
++        ApplyPalette(pal);
++        RefreshAll();
++    }
++
++    private static FlowLayoutPanel Row(params Control[] items)
++    {
++        var r = new FlowLayoutPanel { AutoSize = true, FlowDirection = FlowDirection.LeftToRight, WrapContents = true, MaximumSize = new Size(760, 0), Margin = new Padding(0, 2, 0, 2) };
++        r.Controls.AddRange(items);
++        return r;
++    }
++
++    /// <summary>Backup the original values (first time only), run a change, refresh the page.</summary>
++    private void Do(Action change)
++    {
++        try { _p.Backup(); change(); }
++        catch (Exception ex) { MessageBox.Show(this, ex.Message, "Opsis Appearance"); }
++        RefreshAll();
++    }
++
++    private void ModeChanged(ThemeMode mode, RadioButton rb)
++    {
++        if (_loading || !rb.Checked) return;
++        _p.Settings.Mode = mode; _p.SaveSettings(); RefreshAll();
++    }
++
++    private void SaveSchedule()
++    {
++        if (_loading) return;
++        var s = _p.Settings;
++        s.LightAt = TimeSpan.TryParse(_lightAt.Text, out _) ? _lightAt.Text : s.LightAt;
++        s.DarkAt = TimeSpan.TryParse(_darkAt.Text, out _) ? _darkAt.Text : s.DarkAt;
++        s.Latitude = (double)_lat.Value; s.Longitude = (double)_lon.Value; s.SunOffsetMinutes = (int)_offset.Value;
++        _p.SaveSettings(); RefreshAll();
++    }
++
++    private void SaveCurrentLook()
++    {
++        string? name = Prompt(_greek ? "Όνομα εμφάνισης:" : "Look name:", _greek ? "Η εμφάνισή μου" : "My look");
++        if (string.IsNullOrWhiteSpace(name)) return;
++        var cur = _p.Engine.ReadCurrent(); cur.Name = name.Trim();
++        _p.Settings.Presets.RemoveAll(x => x.Name == cur.Name);
++        _p.Settings.Presets.Add(cur);
++        _p.SaveSettings(); RefreshAll();
++    }
++
++    private string? Prompt(string text, string initial)
++    {
++        using var f = new Form { Text = "Opsis Appearance", FormBorderStyle = FormBorderStyle.FixedDialog, StartPosition = FormStartPosition.CenterParent, Width = 360, Height = 150, MinimizeBox = false, MaximizeBox = false };
++        var l = new Label { Text = text, Left = 12, Top = 12, AutoSize = true };
++        var t = new TextBox { Left = 12, Top = 34, Width = 320, Text = initial };
++        var ok = new Button { Text = "OK", Left = 176, Top = 70, Width = 75, DialogResult = DialogResult.OK };
++        var cancel = new Button { Text = _greek ? "Άκυρο" : "Cancel", Left = 257, Top = 70, Width = 75, DialogResult = DialogResult.Cancel };
++        f.Controls.AddRange(new Control[] { l, t, ok, cancel }); f.AcceptButton = ok; f.CancelButton = cancel;
++        return f.ShowDialog(this) == DialogResult.OK ? t.Text : null;
++    }
++
++    public void ApplyLanguage(bool greek)
++    {
++        _greek = greek;
++        string T(string el, string en) => greek ? el : en;
++        _hSchedule.Text = T("Θέμα Light / Dark", "Light / Dark theme");
++        _manual.Text = T("Χειροκίνητα", "Manual"); _autoSun.Text = T("Αυτόματα με ανατολή/δύση", "Automatic (sunrise/sunset)"); _autoFixed.Text = T("Αυτόματα με σταθερές ώρες", "Automatic (fixed times)");
++        _lightNow.Text = T("☀ Light τώρα", "☀ Light now"); _darkNow.Text = T("☾ Dark τώρα", "☾ Dark now");
++        _tLight.Text = T("Light από", "Light at"); _tDark.Text = T("Dark από", "Dark at");
++        _tLat.Text = T("Γ. πλάτος", "Latitude"); _tLon.Text = T("Γ. μήκος", "Longitude"); _tOff.Text = T("Μετατόπιση (λεπτά)", "Offset (min)");
++        _hAccent.Text = T("Χρώμα accent", "Accent colour");
++        _pick.Text = T("Άλλο χρώμα…", "Custom colour…"); _fromWall.Text = T("Από το wallpaper", "From wallpaper");
++        _hTaskbar.Text = T("Taskbar και διαφάνειες", "Taskbar & transparency");
++        _transp.Text = T("Εφέ διαφάνειας", "Transparency effects"); _accentSurf.Text = T("Accent σε Start/taskbar/τίτλους", "Accent on Start/taskbar/title bars");
++        _centered.Text = T("Κεντραρισμένο taskbar", "Centered taskbar"); _search.Text = T("Αναζήτηση", "Search"); _taskView.Text = T("Task View", "Task View"); _widgets.Text = T("Widgets", "Widgets");
++        _hLooks.Text = T("Έτοιμες εμφανίσεις", "Looks");
++        _saveLook.Text = T("Αποθήκευση τρέχουσας…", "Save current…"); _restore.Text = T("↩ Επαναφορά στις αρχικές μου ρυθμίσεις", "↩ Restore my original settings");
++        _tSafety.Text = T("Αλλάζουν μόνο ρυθμίσεις του τρέχοντος χρήστη. Η πρώτη αλλαγή αποθηκεύει αντίγραφο των αρχικών τιμών.", "Only per-user settings change. The first change saves a copy of your original values.");
++        RefreshLooks();
++    }
++
++    public void ApplyPalette(Palette p)
++    {
++        _pal = p;
++        BackColor = p.Bg; _flow.BackColor = p.Bg; _swatches.BackColor = p.Bg; _looks.BackColor = p.Bg;
++        foreach (var l in _headings) { l.ForeColor = p.Text; l.BackColor = p.Bg; }
++        foreach (var l in _texts) { l.ForeColor = p.Muted; l.BackColor = p.Bg; }
++        _status.ForeColor = p.Accent; _status.BackColor = p.Bg;
++        foreach (var c in _checks) { c.ForeColor = p.Text; c.BackColor = p.Bg; c.AutoSize = true; c.Margin = new Padding(0, 4, 18, 4); }
++        foreach (var r in _radios) { r.ForeColor = p.Text; r.BackColor = p.Bg; }
++        foreach (var b in _buttons) StyleButton(b);
++        foreach (var t in new TextBox[] { _lightAt, _darkAt }) { t.BackColor = p.Surface; t.ForeColor = p.Text; }
++        foreach (var n in new NumericUpDown[] { _lat, _lon, _offset }) { n.BackColor = p.Surface; n.ForeColor = p.Text; }
++        foreach (Control c in _flow.Controls) if (c is FlowLayoutPanel row) row.BackColor = p.Bg;
++        RefreshLooks();
++    }
++
++    private void StyleButton(Button b)
++    {
++        b.FlatStyle = FlatStyle.Flat; b.BackColor = _pal.Surface; b.ForeColor = _pal.Text; b.FlatAppearance.BorderColor = _pal.Border;
++        b.AutoSize = true; b.Padding = new Padding(8, 3, 8, 3); b.Margin = new Padding(0, 2, 8, 2);
++    }
++
++    public void RefreshAll()
++    {
++        if (IsDisposed) return;
++        _loading = true;
++        var s = _p.Settings; var cur = _p.Engine.ReadCurrent();
++        _manual.Checked = s.Mode == ThemeMode.Manual; _autoSun.Checked = s.Mode == ThemeMode.AutoSun; _autoFixed.Checked = s.Mode == ThemeMode.AutoFixed;
++        _lightAt.Text = s.LightAt; _darkAt.Text = s.DarkAt;
++        _lat.Value = (decimal)Math.Clamp(s.Latitude, -90, 90); _lon.Value = (decimal)Math.Clamp(s.Longitude, -180, 180); _offset.Value = Math.Clamp(s.SunOffsetMinutes, -180, 180);
++        bool sun = s.Mode == ThemeMode.AutoSun, fixedT = s.Mode == ThemeMode.AutoFixed;
++        _lat.Enabled = _lon.Enabled = _offset.Enabled = sun; _lightAt.Enabled = _darkAt.Enabled = fixedT;
++        _transp.Checked = cur.Transparency == true; _accentSurf.Checked = cur.AccentOnSurfaces == true; _centered.Checked = cur.TaskbarCentered == true;
++        _search.Checked = cur.ShowSearch == true; _taskView.Checked = cur.ShowTaskView == true; _widgets.Checked = cur.ShowWidgets == true;
++        _restore.Enabled = _p.Store.HasBackup;
++
++        string mode = cur.Dark == true ? (_greek ? "Σκούρο" : "Dark") : (_greek ? "Φωτεινό" : "Light");
++        string next = "";
++        if (s.Mode != ThemeMode.Manual)
++        {
++            bool dark = AppearanceEngine.ShouldBeDark(s, DateTime.Now);
++            if (s.Mode == ThemeMode.AutoSun && Solar.Compute(DateTime.Today, s.Latitude, s.Longitude) is { } sunT)
++                next = _greek ? $"   ·   ανατολή {sunT.Sunrise:HH:mm}, δύση {sunT.Sunset:HH:mm}" : $"   ·   sunrise {sunT.Sunrise:HH:mm}, sunset {sunT.Sunset:HH:mm}";
++            if (dark != (cur.Dark == true)) next += _greek ? "   ·   αλλάζει αυτόματα" : "   ·   switching automatically";
++        }
++        _status.Text = (_greek ? "Τώρα: " : "Now: ") + mode + next;
++        _loading = false;
++    }
++
++    private void RefreshLooks()
++    {
++        _looks.Controls.Clear();
++        foreach (var look in _p.Settings.Presets)
++        {
++            var l = look;
++            var b = new Button { Text = LookTitle(l.Name) };
++            StyleButton(b);
++            b.Click += (_, _) => Do(() => _p.Engine.Apply(l));
++            _looks.Controls.Add(b);
++        }
++    }
++
++    private string LookTitle(string name) => !_greek ? name : name switch { "Day" => "Ημέρα", "Night" => "Νύχτα", "Focus" => "Συγκέντρωση", "Classic taskbar" => "Κλασικό taskbar", _ => name };
++}
+diff --git a/plugins-src/OpsisAppearance/OpsisAppearancePlugin.csproj b/plugins-src/OpsisAppearance/OpsisAppearancePlugin.csproj
+new file mode 100644
+index 0000000..639bfb1
+--- /dev/null
++++ b/plugins-src/OpsisAppearance/OpsisAppearancePlugin.csproj
+@@ -0,0 +1,24 @@
++<Project Sdk="Microsoft.NET.Sdk">
++  <!-- Opsis plugin: the host loads any "*Plugin.dll" from plugins\<folder>\ (see src\Services\PluginHost.cs). -->
++  <PropertyGroup>
++    <TargetFramework>net10.0-windows</TargetFramework>
++    <UseWindowsForms>true</UseWindowsForms>
++    <Nullable>enable</Nullable>
++    <ImplicitUsings>enable</ImplicitUsings>
++    <AssemblyName>OpsisAppearancePlugin</AssemblyName>
++    <RootNamespace>OpsisAppearance</RootNamespace>
++    <Version>1.0.0</Version>
++    <Product>Opsis Appearance</Product>
++    <Company>Opsis Team</Company>
++    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
++  </PropertyGroup>
++  <ItemGroup>
++    <Compile Include="*.cs" />
++    <InternalsVisibleTo Include="OpsisAppearance.Tests" />
++    <!-- The contract is shared with the host: never copy it next to the plugin. -->
++    <Reference Include="OpsisNewsCrawler.Plugin.Abstractions">
++      <HintPath>..\..\libs\OpsisNewsCrawler.Plugin.Abstractions.dll</HintPath>
++      <Private>false</Private>
++    </Reference>
++  </ItemGroup>
++</Project>
+diff --git a/plugins-src/OpsisAppearance/Tests/AppearanceTests.cs b/plugins-src/OpsisAppearance/Tests/AppearanceTests.cs
+new file mode 100644
+index 0000000..1ac3528
+--- /dev/null
++++ b/plugins-src/OpsisAppearance/Tests/AppearanceTests.cs
+@@ -0,0 +1,217 @@
++using Microsoft.Win32;
++using OpsisAppearance;
++using Xunit;
++
++namespace OpsisAppearance.Tests;
++
++internal sealed class FakeRegistry : IRegistryStore
++{
++    public readonly Dictionary<(string, string), (object Value, RegistryValueKind Kind)> Data = new();
++    public object? Get(string subKey, string name) => Data.TryGetValue((subKey, name), out var v) ? v.Value : null;
++    public void Set(string subKey, string name, object value, RegistryValueKind kind) => Data[(subKey, name)] = (value, kind);
++    public void Delete(string subKey, string name) => Data.Remove((subKey, name));
++}
++
++public class SolarTests
++{
++    // Athens, 21 June: sunrise about 06:00 and sunset about 20:47 local (EEST). Allow 12 minutes of tolerance.
++    [Fact]
++    public void Athens_midsummer_sunrise_and_sunset_are_plausible()
++    {
++        var athens = TimeZoneInfo.FindSystemTimeZoneById("GTB Standard Time");
++        var sun = Solar.Compute(new DateTime(2026, 6, 21), 37.9838, 23.7275, athens);
++        Assert.NotNull(sun);
++        Assert.InRange(sun!.Value.Sunrise.TimeOfDay.TotalMinutes, 5 * 60 + 48, 6 * 60 + 12);
++        Assert.InRange(sun.Value.Sunset.TimeOfDay.TotalMinutes, 20 * 60 + 35, 20 * 60 + 59);
++    }
++
++    [Fact]
++    public void Athens_midwinter_days_are_shorter_than_summer()
++    {
++        var athens = TimeZoneInfo.FindSystemTimeZoneById("GTB Standard Time");
++        var summer = Solar.Compute(new DateTime(2026, 6, 21), 37.9838, 23.7275, athens)!.Value;
++        var winter = Solar.Compute(new DateTime(2026, 12, 21), 37.9838, 23.7275, athens)!.Value;
++        Assert.True((winter.Sunset - winter.Sunrise) < (summer.Sunset - summer.Sunrise) - TimeSpan.FromHours(4));
++        // 21 December in Athens: day length = 2 * acos(...) / 15 = 9 h 31 min (hand-checked); sunrise ~07:37, sunset ~17:09
++        Assert.InRange(winter.Sunrise.TimeOfDay.TotalMinutes, 7 * 60 + 29, 7 * 60 + 45);
++        Assert.InRange(winter.Sunset.TimeOfDay.TotalMinutes, 17 * 60 + 1, 17 * 60 + 17);
++        Assert.InRange((winter.Sunset - winter.Sunrise).TotalMinutes, 9 * 60 + 28, 9 * 60 + 34);
++    }
++
++    [Fact]
++    public void Polar_night_and_day_return_null()
++    {
++        Assert.Null(Solar.Compute(new DateTime(2026, 12, 21), 78.2, 15.6, TimeZoneInfo.Utc));   // Svalbard, midwinter
++        Assert.Null(Solar.Compute(new DateTime(2026, 6, 21), 78.2, 15.6, TimeZoneInfo.Utc));    // midsummer
++    }
++}
++
++public class ScheduleTests
++{
++    [Theory]
++    [InlineData("12:00", false)]
++    [InlineData("06:59", true)]
++    [InlineData("07:00", false)]
++    [InlineData("18:59", false)]
++    [InlineData("19:00", true)]
++    [InlineData("23:30", true)]
++    [InlineData("00:10", true)]
++    public void Fixed_times(string time, bool expectDark)
++    {
++        var s = new AppearanceSettings { Mode = ThemeMode.AutoFixed, LightAt = "07:00", DarkAt = "19:00" };
++        Assert.Equal(expectDark, AppearanceEngine.ShouldBeDark(s, DateTime.Today + TimeSpan.Parse(time)));
++    }
++
++    [Fact]
++    public void Fixed_times_that_wrap_midnight_work()   // a night owl: light from 20:00 to 04:00
++    {
++        var s = new AppearanceSettings { Mode = ThemeMode.AutoFixed, LightAt = "20:00", DarkAt = "04:00" };
++        Assert.False(AppearanceEngine.ShouldBeDark(s, DateTime.Today.AddHours(22)));
++        Assert.True(AppearanceEngine.ShouldBeDark(s, DateTime.Today.AddHours(12)));
++    }
++
++    [Fact]
++    public void Sun_mode_uses_the_sun_and_falls_back_to_fixed_times_at_the_poles()
++    {
++        var athens = TimeZoneInfo.FindSystemTimeZoneById("GTB Standard Time");
++        var s = new AppearanceSettings { Mode = ThemeMode.AutoSun };
++        var summerNoon = new DateTime(2026, 6, 21, 12, 0, 0);
++        var summer2130 = new DateTime(2026, 6, 21, 21, 30, 0);
++        Assert.False(AppearanceEngine.ShouldBeDark(s, summerNoon, athens));
++        Assert.True(AppearanceEngine.ShouldBeDark(s, summer2130, athens));
++        // 19:30 is still daylight in an Athens summer but already dark with the fixed fallback
++        Assert.False(AppearanceEngine.ShouldBeDark(s, new DateTime(2026, 6, 21, 19, 30, 0), athens));
++        var pole = new AppearanceSettings { Mode = ThemeMode.AutoSun, Latitude = 78.2, Longitude = 15.6 };
++        Assert.True(AppearanceEngine.ShouldBeDark(pole, new DateTime(2026, 12, 21, 23, 0, 0), TimeZoneInfo.Utc));
++    }
++}
++
++public class EngineTests
++{
++    private static (AppearanceEngine Engine, FakeRegistry Reg, List<int> Broadcasts) Make()
++    {
++        var reg = new FakeRegistry(); var calls = new List<int>();
++        return (new AppearanceEngine(reg, () => calls.Add(1)), reg, calls);
++    }
++
++    [Fact]
++    public void Defaults_when_nothing_is_set_match_windows_defaults()
++    {
++        var (e, _, _) = Make();
++        var cur = e.ReadCurrent();
++        Assert.False(cur.Dark);
++        Assert.True(cur.Transparency); Assert.True(cur.TaskbarCentered); Assert.True(cur.ShowSearch);
++        Assert.False(cur.AccentOnSurfaces);
++        Assert.Null(cur.AccentRgb);
++    }
++
++    [Fact]
++    public void SetDark_writes_both_app_and_system_flags_and_apply_broadcasts_once()
++    {
++        var (e, reg, calls) = Make();
++        e.Apply(new Look { Dark = true, Transparency = false, TaskbarCentered = false });
++        Assert.Equal(0, reg.Get(AppearanceEngine.Personalize, "AppsUseLightTheme"));
++        Assert.Equal(0, reg.Get(AppearanceEngine.Personalize, "SystemUsesLightTheme"));
++        Assert.Equal(0, reg.Get(AppearanceEngine.Personalize, "EnableTransparency"));
++        Assert.Equal(0, reg.Get(AppearanceEngine.Advanced, "TaskbarAl"));
++        Assert.True(e.IsDark);
++        Assert.Single(calls);
++    }
++
++    [Fact]
++    public void Null_members_are_left_untouched()
++    {
++        var (e, reg, _) = Make();
++        e.Apply(new Look { Name = "empty" });
++        Assert.Empty(reg.Data);
++    }
++
++    [Fact]
++    public void Accent_roundtrips_through_the_dwm_abgr_encoding()
++    {
++        var (e, reg, _) = Make();
++        e.SetAccent(0x0078D4);                      // Windows blue: R=0x00 G=0x78 B=0xD4
++        Assert.Equal(unchecked((int)0xFFD47800), reg.Get(AppearanceEngine.Dwm, "AccentColor"));
++        Assert.Equal(0x0078D4, e.ReadAccent());
++        var palette = (byte[])reg.Get(AppearanceEngine.Accent, "AccentPalette")!;
++        Assert.Equal(32, palette.Length);
++        Assert.Equal(new byte[] { 0x00, 0x78, 0xD4, 0x00 }, palette[12..16]);   // 4th entry is the accent itself
++        Assert.Equal("0", reg.Get(AppearanceEngine.Desktop, "AutoColorization"));
++    }
++
++    [Fact]
++    public void Palette_has_three_lighter_and_three_darker_shades()
++    {
++        var p = AppearanceEngine.Palette(0x0078D4);
++        int Luma(int i) => p[i * 4] + p[i * 4 + 1] + p[i * 4 + 2];
++        for (int i = 0; i < 6; i++) Assert.True(Luma(i) > Luma(i + 1), $"shade {i} should be lighter than {i + 1}");
++    }
++
++    [Fact]
++    public void Snapshot_then_restore_returns_every_value_including_missing_ones()
++    {
++        var (e, reg, calls) = Make();
++        reg.Set(AppearanceEngine.Personalize, "AppsUseLightTheme", 1, RegistryValueKind.DWord);
++        reg.Set(AppearanceEngine.Accent, "AccentPalette", new byte[] { 1, 2, 3, 4 }, RegistryValueKind.Binary);
++        // AccentColor deliberately missing
++        var snap = e.Snapshot();
++
++        e.Apply(new Look { Dark = true, AccentRgb = 0xE74856, TaskbarCentered = false, Transparency = false });
++        Assert.NotNull(reg.Get(AppearanceEngine.Dwm, "AccentColor"));
++
++        e.Restore(snap);
++        Assert.Equal(1, reg.Get(AppearanceEngine.Personalize, "AppsUseLightTheme"));
++        Assert.Equal(new byte[] { 1, 2, 3, 4 }, (byte[])reg.Get(AppearanceEngine.Accent, "AccentPalette")!);
++        Assert.Null(reg.Get(AppearanceEngine.Dwm, "AccentColor"));          // was missing: deleted again
++        Assert.Null(reg.Get(AppearanceEngine.Advanced, "TaskbarAl"));
++        Assert.Equal(2, calls.Count);                                          // one broadcast for Apply, one for Restore
++    }
++
++    [Fact]
++    public void Search_box_hidden_uses_mode_zero()
++    {
++        var (e, reg, _) = Make();
++        e.Apply(new Look { ShowSearch = false });
++        Assert.Equal(0, reg.Get(AppearanceEngine.Search, "SearchboxTaskbarMode"));
++        Assert.False(e.ReadCurrent().ShowSearch);
++    }
++
++    [Fact]
++    public void Dominant_accent_prefers_the_colourful_region_over_grey()
++    {
++        using var bmp = new Bitmap(100, 100);
++        using (var g = Graphics.FromImage(bmp))
++        {
++            g.Clear(Color.FromArgb(120, 120, 120));                                           // grey background
++            using var teal = new SolidBrush(Color.FromArgb(0, 160, 170));
++            g.FillRectangle(teal, 0, 0, 40, 100);                                              // a teal band
++        }
++        int? c = AppearanceEngine.DominantAccent(bmp);
++        Assert.NotNull(c);
++        int r = (c!.Value >> 16) & 0xFF, gr = (c.Value >> 8) & 0xFF, b = c.Value & 0xFF;
++        Assert.True(gr > r + 60 && b > r + 60, $"expected a teal accent, got {r},{gr},{b}");
++    }
++
++    [Fact]
++    public void Dominant_accent_of_a_pure_grey_image_is_null()
++    {
++        using var bmp = new Bitmap(50, 50);
++        using (var g = Graphics.FromImage(bmp)) g.Clear(Color.Gray);
++        Assert.Null(AppearanceEngine.DominantAccent(bmp));
++    }
++}
++
++public class PluginContractTests
++{
++    [Fact]
++    public void Plugin_exposes_navigation_tray_and_about_without_touching_the_real_registry()
++    {
++        var plugin = new OpsisAppearancePlugin(new FakeRegistry());
++        plugin.SetLanguage("el");
++        plugin.SetTheme(true, 0x121620, 0x1c2230, 0x343e54, 0xebf0fa, 0x96a0b4, 0x00c8e6, 1.0);    // no alpha byte: must not throw
++        Assert.Equal("giorstergiopoulos.opsisappearance", plugin.Id);
++        Assert.Single(plugin.GetNavigationItems());
++        Assert.Equal(2, plugin.GetTrayMenuItems().Count);
++        Assert.NotEmpty(plugin.GetAboutInfo().Sections);
++    }
++}
+diff --git a/plugins-src/OpsisAppearance/Tests/OpsisAppearance.Tests.csproj b/plugins-src/OpsisAppearance/Tests/OpsisAppearance.Tests.csproj
+new file mode 100644
+index 0000000..36c3758
+--- /dev/null
++++ b/plugins-src/OpsisAppearance/Tests/OpsisAppearance.Tests.csproj
+@@ -0,0 +1,22 @@
++<Project Sdk="Microsoft.NET.Sdk">
++  <PropertyGroup>
++    <TargetFramework>net10.0-windows</TargetFramework>
++    <IsPackable>false</IsPackable>
++    <IsTestProject>true</IsTestProject>
++    <Nullable>enable</Nullable>
++    <ImplicitUsings>enable</ImplicitUsings>
++    <UseWindowsForms>true</UseWindowsForms>
++  </PropertyGroup>
++  <ItemGroup>
++    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.14.1" />
++    <PackageReference Include="xunit" Version="2.9.3" />
++    <PackageReference Include="xunit.runner.visualstudio" Version="3.1.4">
++      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
++      <PrivateAssets>all</PrivateAssets>
++    </PackageReference>
++  </ItemGroup>
++  <ItemGroup>
++    <ProjectReference Include="..\OpsisAppearancePlugin.csproj" />
++    <Reference Include="OpsisNewsCrawler.Plugin.Abstractions"><HintPath>..\..\..\libs\OpsisNewsCrawler.Plugin.Abstractions.dll</HintPath></Reference>
++  </ItemGroup>
++</Project>
+diff --git a/plugins-src/OpsisAppearance/install.ps1 b/plugins-src/OpsisAppearance/install.ps1
+new file mode 100644
+index 0000000..fb40b7f
+--- /dev/null
++++ b/plugins-src/OpsisAppearance/install.ps1
+@@ -0,0 +1,9 @@
++# Builds the Opsis Appearance plugin and installs it for the current user (Opsis loads %AppData%\Opsis\plugins\*\*Plugin.dll).
++# Restart Opsis afterwards. Uninstall: delete the "Opsis Appearance" folder (or About > plugin card > uninstall).
++$ErrorActionPreference = 'Stop'
++$here = Split-Path -Parent $MyInvocation.MyCommand.Path
++dotnet build "$here\OpsisAppearancePlugin.csproj" -c Release -nologo -v q
++$dest = Join-Path $env:APPDATA 'Opsis\plugins\Opsis Appearance'
++New-Item -ItemType Directory -Force $dest | Out-Null
++Copy-Item "$here\bin\Release\net10.0-windows\OpsisAppearancePlugin.dll" $dest -Force
++Write-Host "Installed to $dest - restart Opsis."
+diff --git a/plugins-src/README.md b/plugins-src/README.md
+new file mode 100644
+index 0000000..c6985db
+--- /dev/null
++++ b/plugins-src/README.md
+@@ -0,0 +1,9 @@
++# plugins-src
++
++Plugins for Opsis that are built separately from the host (the host loads any `*Plugin.dll` from
++`plugins\<name>\`, see `src\Services\PluginHost.cs`). They reference the shared contract
++`libs\OpsisNewsCrawler.Plugin.Abstractions.dll` with `Private=false`.
++
++| Plugin | What it does |
++|---|---|
++| `OpsisAppearance` | Changes the look of Windows itself: automatic Light/Dark at sunrise/sunset (or fixed times), accent colour (presets, custom, from the wallpaper), taskbar alignment/Search/Task View/Widgets, transparency effects, one-click looks, and a full restore of the user's original values. HKCU only. One 60 s timer, only while an automatic schedule is on. Install: `OpsisAppearance\install.ps1`. Tests: `dotnet test OpsisAppearance\Tests` (22 tests: solar maths, schedule, registry mapping with a fake registry, snapshot/restore, colour palette). |
+diff --git a/src/Program.cs b/src/Program.cs
+index 6231e7e..c07d7c8 100644
+--- a/src/Program.cs
++++ b/src/Program.cs
+@@ -37,6 +37,33 @@ namespace MotionDesk
+                 return;
+             }
+ 
++            // Διαγνωστικά επιφάνειας εργασίας/wallpaper/καιρού (βλ. DesktopDiagnostics).
++            if (args.Length >= 1 && args[0] == "--diag")
++            {
++                ApplicationConfiguration.Initialize();
++                Environment.Exit(Services.DesktopDiagnostics.Run(args.Length > 1 && args[1] == "--show-desktop"));
++                return;
++            }
++
++            if (args.Length == 2 && args[0] == "--test-transparency")
++            {
++                ApplicationConfiguration.Initialize();
++                Environment.Exit(Services.DesktopDiagnostics.TestTransparency(args[1]));
++                return;
++            }
++            if (args.Length == 3 && args[0] == "--test-widgets")
++            {
++                ApplicationConfiguration.Initialize();
++                Environment.Exit(Services.DesktopDiagnostics.TestWidgets(args[1], args[2]));
++                return;
++            }
++            if (args.Length == 2 && args[0] == "--render-sysmon")
++            {
++                ApplicationConfiguration.Initialize();
++                Environment.Exit(Services.DesktopDiagnostics.RenderSysmon(args[1]));
++                return;
++            }
++
+             // Single-instance: δύο ταυτόχρονες εκτελέσεις θα πάλευαν για τα ίδια global hotkeys,
+             // θα έφτιαχναν διπλά wallpaper windows/tray icons και θα έγραφαν τα ίδια config αρχεία.
+             using var singleInstance = new System.Threading.Mutex(true, @"Local\Opsis.SingleInstance", out bool isFirst);
+diff --git a/src/Services/DesktopDiagnostics.cs b/src/Services/DesktopDiagnostics.cs
+new file mode 100644
+index 0000000..6e29428
+--- /dev/null
++++ b/src/Services/DesktopDiagnostics.cs
+@@ -0,0 +1,411 @@
++using System;
++using System.IO;
++using System.Linq;
++using System.Drawing;
++using System.Runtime.InteropServices;
++using System.Text;
++using System.Windows.Forms;
++using MotionDesk.Widgets;
++
++namespace MotionDesk.Services
++{
++    // `Opsis.exe --diag` : headless διαγνωστικό για "το wallpaper / ο καιρός δεν φαίνεται". Γράφει αναφορά στο
++    // %AppData%\Opsis\diagnostics.txt και την τυπώνει στην κονσόλα. Δεν αγγίζει ρυθμίσεις.
++    //   - έκδοση Windows, WebView2 Runtime, οθόνες, hardware tier
++    //   - δομή Progman/WorkerW/SHELLDLL_DefView (το σημείο που άλλαξε στα Windows 11 24H2/25H2+)
++    //   - ΠΡΑΓΜΑΤΙΚΟ τεστ attach: ένα magenta παράθυρο μπαίνει πίσω από τα εικονίδια και διαβάζεται pixel της οθόνης
++    //   - τεστ παρόχων καιρού (Open-Meteo, wttr.in)
++    public static class DesktopDiagnostics
++    {
++        private static bool _showDesktop;
++        [DllImport("user32.dll")] private static extern IntPtr FindWindow(string? cls, string? title);
++        [DllImport("user32.dll")] private static extern IntPtr FindWindowEx(IntPtr p, IntPtr a, string? c, string? t);
++        [DllImport("user32.dll")] private static extern bool EnumChildWindows(IntPtr h, EnumProc p, IntPtr l);
++        [DllImport("user32.dll")] private static extern bool EnumWindows(EnumProc p, IntPtr l);
++        [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr h, StringBuilder s, int n);
++        [DllImport("user32.dll", EntryPoint = "GetWindowLongPtrW")] private static extern IntPtr GetWindowLongPtr(IntPtr h, int i);
++        [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr h);
++        [DllImport("user32.dll")] private static extern bool GetWindowRect(IntPtr h, out RECT r);
++        [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(POINT p);
++        [DllImport("user32.dll")] private static extern IntPtr GetAncestor(IntPtr h, uint flags);
++        [DllImport("user32.dll")] private static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int cx, int cy, uint f);
++        [DllImport("user32.dll", EntryPoint = "SetWindowLongPtrW")] private static extern IntPtr SetWindowLongPtr(IntPtr h, int i, IntPtr v);
++        [DllImport("user32.dll")] private static extern IntPtr SetParent(IntPtr c, IntPtr p);
++        [DllImport("user32.dll")] private static extern IntPtr GetWindowDpiAwarenessContext(IntPtr h);
++        [DllImport("user32.dll")] private static extern int GetAwarenessFromDpiAwarenessContext(IntPtr c);
++        [DllImport("user32.dll")] private static extern IntPtr SetThreadDpiAwarenessContext(IntPtr c);
++        private static string Dpi(IntPtr h) => $"dpiAwareness={GetAwarenessFromDpiAwarenessContext(GetWindowDpiAwarenessContext(h))}";
++        [DllImport("user32.dll")] private static extern bool ShowWindow(IntPtr h, int c);
++        [DllImport("user32.dll")] private static extern bool RedrawWindow(IntPtr h, IntPtr r, IntPtr rg, uint f);
++        [DllImport("user32.dll")] private static extern bool SetLayeredWindowAttributes(IntPtr h, uint key, byte a, uint f);
++        [StructLayout(LayoutKind.Sequential)] private struct POINT { public int X, Y; }
++        private delegate bool EnumProc(IntPtr h, IntPtr l);
++        [StructLayout(LayoutKind.Sequential)] private struct RECT { public int L, T, R, B; }
++
++        private static string Cls(IntPtr h) { var sb = new StringBuilder(128); GetClassName(h, sb, 128); return sb.ToString(); }
++        private static string Describe(IntPtr h)
++        {
++            if (h == IntPtr.Zero) return "(none)";
++            GetWindowRect(h, out var r);
++            return $"0x{h.ToInt64():X} {Cls(h)} visible={IsWindowVisible(h)} exstyle=0x{GetWindowLongPtr(h, -20).ToInt64():X} rect=({r.L},{r.T},{r.R},{r.B})";
++        }
++
++        public static int Run(bool showDesktop = false)
++        {
++            _showDesktop = showDesktop;
++            var sb = new StringBuilder();
++            void L(string s) => sb.AppendLine(s);
++            AppDomain.CurrentDomain.UnhandledException += (_, e) => { try { File.WriteAllText(Path.Combine(AppPaths.AppDataFolder, "diag-crash.txt"), sb + Environment.NewLine + "UNHANDLED: " + e.ExceptionObject); } catch (Exception) { } };
++            Application.ThreadException += (_, e) => { try { File.WriteAllText(Path.Combine(AppPaths.AppDataFolder, "diag-crash.txt"), sb + Environment.NewLine + "THREAD: " + e.Exception); } catch (Exception) { } };
++            L($"Opsis diagnostics  {DateTime.Now:yyyy-MM-dd HH:mm:ss}");
++            try
++            {
++                using var k = Microsoft.Win32.Registry.LocalMachine.OpenSubKey(@"SOFTWARE\Microsoft\Windows NT\CurrentVersion");
++                L($"Windows: {k?.GetValue("ProductName")} {k?.GetValue("DisplayVersion")} build {k?.GetValue("CurrentBuildNumber")}.{k?.GetValue("UBR")}");
++            }
++            catch (Exception ex) { L("Windows: ? " + ex.Message); }
++            L($"OS: {Environment.OSVersion}  64bit={Environment.Is64BitOperatingSystem}  cores={Environment.ProcessorCount}");
++            string? wv = WebView2Support.GetRuntimeVersion();
++            L($"WebView2 Runtime: {wv ?? "MISSING  <-- without it the wallpaper/widgets cannot render"}");
++            L($"Hardware tier: {HardwareProfileService.CurrentTier}");
++            foreach (var s in Screen.AllScreens) L($"Screen {s.DeviceName} {s.Bounds} primary={s.Primary} bpp={s.BitsPerPixel}");
++
++            L("");
++            L("--- Desktop window tree ---");
++            IntPtr progman = FindWindow("Progman", null);
++            if (progman == IntPtr.Zero) L("Progman: NOT FOUND (no explorer shell on this desktop)");
++            else
++            {
++                L("Progman: " + Describe(progman));
++                EnumChildWindows(progman, (h, _) => { L("   child " + Describe(h)); return true; }, IntPtr.Zero);
++                EnumWindows((h, _) =>
++                {
++                    if (Cls(h) == "WorkerW")
++                    {
++                        L("WorkerW(top): " + Describe(h));
++                        EnumChildWindows(h, (c, __) => { L("   child " + Describe(c)); return true; }, IntPtr.Zero);
++                    }
++                    return true;
++                }, IntPtr.Zero);
++            }
++
++            L("");
++            L("--- Attach test (real) ---");
++            try { L(progman == IntPtr.Zero ? "SKIPPED (no Progman)" : AttachProbe()); } catch (Exception ex) { L("Attach probe threw: " + ex); }
++
++            L("");
++            L("--- Real wallpaper window test (WebView2 page) ---");
++            try { L(progman == IntPtr.Zero ? "SKIPPED (no Progman)" : RealWallpaperProbe()); } catch (Exception ex) { L("Real wallpaper probe threw: " + ex); }
++
++            L("");
++            L("--- Plugins (loaded by the real PluginHost) ---");
++            try
++            {
++                System.Threading.SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
++                PluginHost.Instance.StartAll();
++                var infos = PluginHost.Instance.GetAboutInfos();
++                if (infos.Count == 0) L("(no plugins found in the plugins folders)");
++                foreach (var (id, info) in infos) L($"  {id}  {info.Name} {info.Version}");
++                foreach (var nav in PluginHost.Instance.GetNavigationItems()) L($"  nav page: {nav.Key} ({nav.TitleEn}) -> control {nav.CreatePage().GetType().Name}");
++                foreach (var tray in PluginHost.Instance.GetTrayMenuItems()) L($"  tray item: {tray.TitleEn}");
++                PluginHost.Instance.StopAll();
++            }
++            catch (Exception ex) { L("Plugin host probe threw: " + ex); }
++
++            L("");
++            L("--- Weather providers ---");
++            try { L(WeatherProbe()); } catch (Exception ex) { L("Weather probe threw: " + ex.Message); }
++
++            L("");
++            L("--- wallpaper-attach.log (tail) ---");
++            try
++            {
++                string log = Path.Combine(AppPaths.AppDataFolder, "wallpaper-attach.log");
++                if (File.Exists(log)) foreach (var line in File.ReadLines(log).TakeLast(25)) L(line);
++                else L("(no file)");
++            }
++            catch (Exception ex) { L(ex.Message); }
++
++            string report = sb.ToString();
++            try { File.WriteAllText(Path.Combine(AppPaths.AppDataFolder, "diagnostics.txt"), report, Encoding.UTF8); } catch (Exception) { }
++            Console.WriteLine(report);
++            return report.Contains("RESULT=FAIL") || wv == null ? 1 : 0;
++        }
++
++        // Magenta παράθυρο -> attach όπως το wallpaper -> διάβασε pixel οθόνης. Αν είναι magenta, το attach δουλεύει και
++        // το παράθυρο είναι ΟΡΑΤΟ πίσω από τα εικονίδια. Αλλιώς: attach "πέτυχε" αλλά δεν εμφανίζεται (το σύμπτωμα).
++        private static string AttachProbe()
++        {
++            var screen = Screen.PrimaryScreen ?? Screen.AllScreens[0];
++            string? ctx = Environment.GetEnvironmentVariable("OPSIS_DIAG_DPI");
++            if (!string.IsNullOrEmpty(ctx)) SetThreadDpiAwarenessContext(new IntPtr(long.Parse(ctx)));
++            using var form = new Form
++            {
++                FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, ShowInTaskbar = false,
++                Bounds = screen.Bounds, BackColor = Color.FromArgb(255, 0, 255)
++            };
++            _ = form.Handle;
++            var sw = System.Diagnostics.Stopwatch.StartNew();
++            bool ok = WallpaperInterop.AttachToDesktop(form.Handle, screen.Bounds);
++            var o = new StringBuilder($"DPI: progman {Dpi(FindWindow("Progman", null))}, ours {Dpi(form.Handle)}{Environment.NewLine}AttachToDesktop returned {ok} in {sw.ElapsedMilliseconds} ms; parent={Describe(WallpaperInterop.LastAttachedWorkerW)}{Environment.NewLine}");
++            if (!ok) return o + "RESULT=FAIL (attach failed)";
++            form.Show();
++            WallpaperInterop.KeepBehindIcons(form.Handle);
++            string verdict = "RESULT=INCONCLUSIVE (the desktop is fully covered by other windows; rerun with --diag --show-desktop)";
++            dynamic? shell = null;
++            if (_showDesktop) { try { shell = Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application")!); shell!.ToggleDesktop(); } catch (Exception) { shell = null; } }
++            try
++            {
++                if (Environment.GetEnvironmentVariable("OPSIS_DIAG_VARIANTS") == "1")
++                {
++                    IntPtr fh = form.Handle, pm = FindWindow("Progman", null);
++                    o.AppendLine("  z-order of Progman children (top->bottom) after attach:");
++                    for (IntPtr c = FindWindowEx(pm, IntPtr.Zero, null, null); c != IntPtr.Zero; c = FindWindowEx(pm, c, null, null))
++                        o.AppendLine("    " + Describe(c) + (c == fh ? "   <== OUR WINDOW" : ""));
++                    var variants = new (string, Action)[]
++                    {
++                        ("A current (below DefView)", () => { }),
++                        ("B HWND_BOTTOM", () => SetWindowPos(fh, new IntPtr(1), 0, 0, 0, 0, 0x13)),
++                        ("C HWND_TOP", () => SetWindowPos(fh, IntPtr.Zero, 0, 0, 0, 0, 0x13)),
++                        ("D remove WS_EX_LAYERED + BOTTOM", () => { long ex = GetWindowLongPtr(fh, -20).ToInt64(); SetWindowLongPtr(fh, -20, new IntPtr(ex & ~0x80000L)); SetWindowPos(fh, new IntPtr(1), 0, 0, 0, 0, 0x37); }),
++                        ("A2 insert right below DefView + invalidate", () => { IntPtr dv = FindWindowEx(pm, IntPtr.Zero, "SHELLDLL_DefView", null); SetWindowPos(fh, dv, 0, 0, 0, 0, 0x13); RedrawWindow(fh, IntPtr.Zero, IntPtr.Zero, 0x185); }),
++                        ("H child of system WorkerW + TOP", () => { IntPtr wk = FindWindowEx(pm, IntPtr.Zero, "WorkerW", null); SetParent(fh, wk); SetWindowPos(fh, IntPtr.Zero, 0, 0, 0, 0, 0x13); RedrawWindow(fh, IntPtr.Zero, IntPtr.Zero, 0x185); }),
++                        ("J1 ours right below DefView, system WorkerW sent to bottom", () => { IntPtr dv = FindWindowEx(pm, IntPtr.Zero, "SHELLDLL_DefView", null); IntPtr wk = FindWindowEx(pm, IntPtr.Zero, "WorkerW", null); SetParent(fh, pm); SetWindowPos(fh, dv, 0, 0, 0, 0, 0x13); if (wk != IntPtr.Zero) SetWindowPos(wk, new IntPtr(1), 0, 0, 0, 0, 0x13); }),
++                        ("J2 system WorkerW hidden", () => { IntPtr wk = FindWindowEx(pm, IntPtr.Zero, "WorkerW", null); if (wk != IntPtr.Zero) ShowWindow(wk, 0); }),
++                        ("J3 WorkerW shown again", () => { IntPtr wk = FindWindowEx(pm, IntPtr.Zero, "WorkerW", null); if (wk != IntPtr.Zero) ShowWindow(wk, 5); }),
++                        ("F CONTROL top-level topmost (ignores uncovered test)", () => { long st = GetWindowLongPtr(fh, -16).ToInt64(); SetParent(fh, IntPtr.Zero); SetWindowLongPtr(fh, -16, new IntPtr((st & ~0x40000000L) | unchecked((int)0x80000000))); SetWindowPos(fh, new IntPtr(-1), 0, 0, 2560, 1440, 0x40); }),
++                        ("E layered alpha 254 + TOP", () => { long ex = GetWindowLongPtr(fh, -20).ToInt64(); SetWindowLongPtr(fh, -20, new IntPtr(ex | 0x80000L)); SetLayeredWindowAttributes(fh, 0, 254, 2); SetWindowPos(fh, IntPtr.Zero, 0, 0, 0, 0, 0x13); }),
++                    };
++                    foreach (var (name, act) in variants)
++                    {
++                        act();
++                        var e3 = DateTime.UtcNow.AddMilliseconds(800);
++                        while (DateTime.UtcNow < e3) { Application.DoEvents(); System.Threading.Thread.Sleep(20); }
++                        int un = 0, mg = 0;
++                        for (int gx = 1; gx < 14; gx++) for (int gy = 1; gy < 9; gy++)
++                        {
++                            int x = screen.Bounds.X + screen.Bounds.Width * gx / 14, y = screen.Bounds.Y + screen.Bounds.Height * gy / 9;
++                            string rc = Cls(GetAncestor(WindowFromPoint(new POINT { X = x, Y = y }), 2));
++                            if (rc != "Progman" && rc != "WorkerW" && !name.StartsWith("F")) continue;
++                            un++;
++                            using var b1 = new Bitmap(1, 1);
++                            using (var g1 = Graphics.FromImage(b1)) g1.CopyFromScreen(x, y, 0, 0, new Size(1, 1));
++                            var c1 = b1.GetPixel(0, 0);
++                            if (c1.R > 200 && c1.G < 60 && c1.B > 200) mg++;
++                        }
++                        o.AppendLine($"  variant {name}: uncovered={un} magenta={mg}");
++                    }
++                }
++                for (int i = 0; i < 10; i++)
++                {
++                    var end2 = DateTime.UtcNow.AddMilliseconds(500);
++                    while (DateTime.UtcNow < end2) { Application.DoEvents(); System.Threading.Thread.Sleep(20); }
++                    int uncovered = 0, magenta = 0;
++                    for (int gx = 1; gx < 14; gx++)
++                        for (int gy = 1; gy < 9; gy++)
++                        {
++                            int x = screen.Bounds.X + screen.Bounds.Width * gx / 14, y = screen.Bounds.Y + screen.Bounds.Height * gy / 9;
++                            IntPtr root = GetAncestor(WindowFromPoint(new POINT { X = x, Y = y }), 2);
++                            string rc = Cls(root);
++                            if (rc != "Progman" && rc != "WorkerW") continue;   // πάνω από το σημείο υπάρχει άλλο παράθυρο/taskbar
++                            uncovered++;
++                            using var bmp = new Bitmap(1, 1);
++                            using (var g = Graphics.FromImage(bmp)) g.CopyFromScreen(x, y, 0, 0, new Size(1, 1));
++                            var c = bmp.GetPixel(0, 0);
++                            if (c.R > 200 && c.G < 60 && c.B > 200) magenta++;
++                        }
++                    o.AppendLine($"  sample {i + 1}: uncovered desktop points={uncovered}, magenta={magenta}");
++                    if (magenta > 0) { verdict = "RESULT=OK (window is visible behind the icons)"; break; }
++                    if (uncovered > 0 && i >= 3) { verdict = "INFO (a plain GDI test window is not composited on a raised desktop - expected; the WebView2 test below is authoritative)"; break; }
++                }
++            try
++            {
++                using var shot = new Bitmap(screen.Bounds.Width, screen.Bounds.Height);
++                using (var g = Graphics.FromImage(shot)) g.CopyFromScreen(screen.Bounds.Location, Point.Empty, screen.Bounds.Size);
++                string png = Path.Combine(AppPaths.AppDataFolder, "diag-attach.png");
++                shot.Save(png, System.Drawing.Imaging.ImageFormat.Png);
++                o.AppendLine("  screenshot: " + png);
++            }
++            catch (Exception) { }
++            }
++            finally { if (shell != null) { try { shell.ToggleDesktop(); } catch (Exception) { } } }
++            form.Close();
++            return o + verdict;
++        }
++
++        private static System.Collections.Generic.List<(int X, int Y, Color C)> Snapshot()
++        {
++            var list = new System.Collections.Generic.List<(int, int, Color)>();
++            var screen = Screen.PrimaryScreen ?? Screen.AllScreens[0];
++            for (int gx = 1; gx < 20; gx++) for (int gy = 1; gy < 12; gy++)
++            {
++                int x = screen.Bounds.X + screen.Bounds.Width * gx / 20, y = screen.Bounds.Y + screen.Bounds.Height * gy / 12;
++                string rc = Cls(GetAncestor(WindowFromPoint(new POINT { X = x, Y = y }), 2));
++                if (rc != "Progman" && rc != "WorkerW") continue;
++                using var bmp = new Bitmap(1, 1);
++                using (var g = Graphics.FromImage(bmp)) g.CopyFromScreen(x, y, 0, 0, new Size(1, 1));
++                list.Add((x, y, bmp.GetPixel(0, 0)));
++            }
++            return list;
++        }
++
++        // Ενεργοποιεί το ΠΡΑΓΜΑΤΙΚΟ wallpaper του Opsis (WallpaperWindow + WebView2 + Waves) και συγκρίνει pixels της
++        // επιφάνειας εργασίας πριν/μετά. (Με OPSIS_APPDATA απομονωμένο, δεν αγγίζει τις ρυθμίσεις του χρήστη.)
++        private static string RealWallpaperProbe()
++        {
++            var o = new StringBuilder();
++            dynamic? shell = null;
++            void Pump(int ms) { var end = DateTime.UtcNow.AddMilliseconds(ms); while (DateTime.UtcNow < end) { Application.DoEvents(); System.Threading.Thread.Sleep(15); } }
++            Pump(2500);   // άφησε τα Windows να ολοκληρώσουν το προηγούμενο restore του ToggleDesktop
++            if (_showDesktop) { try { shell = Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application")!); shell!.ToggleDesktop(); } catch (Exception) { shell = null; } }
++            try
++            {
++                System.Threading.SynchronizationContext.SetSynchronizationContext(new WindowsFormsSynchronizationContext());
++                Pump(2500);
++                var before = Snapshot();
++                o.AppendLine($"  baseline uncovered points: {before.Count}");
++                if (before.Count == 0) return o + "RESULT=INCONCLUSIVE (desktop covered; rerun with --diag --show-desktop)";
++                var engine = WallpaperHostEngine.Instance;
++                string? mode = Environment.GetEnvironmentVariable("OPSIS_DIAG_MODE");
++                string? video = Environment.GetEnvironmentVariable("OPSIS_DIAG_VIDEO");
++                if (!string.IsNullOrEmpty(video)) engine.SetVideo(video);
++                if (!string.IsNullOrEmpty(mode)) engine.SetMode(mode);
++                engine.Enable();
++                int changed = 0;
++                for (int i = 0; i < int.Parse(Environment.GetEnvironmentVariable("OPSIS_DIAG_SECONDS") ?? "12"); i++)
++                {
++                    Pump(1000);
++                    changed = 0;
++                    foreach (var (x, y, c) in before)
++                    {
++                        using var bmp = new Bitmap(1, 1);
++                        using (var g = Graphics.FromImage(bmp)) g.CopyFromScreen(x, y, 0, 0, new Size(1, 1));
++                        var n = bmp.GetPixel(0, 0);
++                        if (Math.Abs(n.R - c.R) + Math.Abs(n.G - c.G) + Math.Abs(n.B - c.B) > 30) changed++;
++                    }
++                    o.AppendLine($"  t={i + 1}s IsRunning={engine.IsRunning} changed pixels={changed}/{before.Count}");
++                }
++                try
++                {
++                    var sc = Screen.PrimaryScreen ?? Screen.AllScreens[0];
++                    using var shot = new Bitmap(sc.Bounds.Width, sc.Bounds.Height);
++                    using (var g = Graphics.FromImage(shot)) g.CopyFromScreen(sc.Bounds.Location, Point.Empty, sc.Bounds.Size);
++                    string png = Path.Combine(AppPaths.AppDataFolder, $"diag-wallpaper-{mode ?? "default"}.png");
++                    shot.Save(png, System.Drawing.Imaging.ImageFormat.Png);
++                    o.AppendLine("  screenshot: " + png);
++                }
++                catch (Exception) { }
++                engine.Disable();
++                Pump(500);
++                o.Append(changed > before.Count / 2 ? "RESULT=OK (the animated wallpaper is visible on the desktop)" : "RESULT=FAIL (wallpaper window running but NOT visible on the desktop)");
++                return o.ToString();
++            }
++            finally { if (shell != null) { try { shell.ToggleDesktop(); } catch (Exception) { } } }
++        }
++
++        /// <summary>`Opsis.exe --render-sysmon <folder>`: αποδίδει το System Monitor widget σε PNG με δεδομένα δοκιμής (οπτικός έλεγχος).</summary>
++        public static int RenderSysmon(string folder)
++        {
++            Directory.CreateDirectory(folder);
++            var rnd = new Random(7);
++            foreach (var (w, h) in new[] { (340, 280), (230, 430), (260, 160) })
++            {
++                using var c = new SystemMonitorRowsControl { Width = w, Height = h, BackColor = Color.FromArgb(20, 24, 34) };
++                double cpu = 30, ram = 55, net = 200, gpu = 15;
++                for (int i = 0; i < 60; i++)
++                {
++                    cpu = Math.Clamp(cpu + rnd.Next(-12, 13), 3, 96); ram = Math.Clamp(ram + rnd.Next(-3, 4), 30, 80);
++                    net = Math.Clamp(net + rnd.Next(-150, 160), 0, 2500); gpu = Math.Clamp(gpu + rnd.Next(-10, 11), 0, 70);
++                    c.SetCpu(cpu); c.SetRam(ram, $"{(100 - ram) * 160 / 100:0} / 16384 MB free"); c.SetNetwork(net, net / 5); c.SetGpu(gpu, "54°C");
++                }
++                using var bmp = new Bitmap(w, h);
++                c.DrawToBitmap(bmp, new Rectangle(0, 0, w, h));
++                bmp.Save(Path.Combine(folder, $"sysmon_{w}x{h}.png"), System.Drawing.Imaging.ImageFormat.Png);
++            }
++            return 0;
++        }
++
++        [StructLayout(LayoutKind.Sequential)] private struct ACCENT { public int State, Flags, Gradient, Anim; }
++        [StructLayout(LayoutKind.Sequential)] private struct WCAD { public int Attr; public IntPtr Data; public int Size; }
++        [DllImport("user32.dll")] private static extern int SetWindowCompositionAttribute(IntPtr h, ref WCAD d);
++
++        /// <summary>`--test-transparency <folder>`: 3 τεχνικές "διάφανου" widget πάνω στο ΠΡΑΓΜΑΤΙΚΟ desktop + screenshot.</summary>
++        public static int TestTransparency(string folder)
++        {
++            Directory.CreateDirectory(folder);
++            var sc = Screen.PrimaryScreen ?? Screen.AllScreens[0];
++            var forms = new System.Collections.Generic.List<Form>();
++            Form Make(int x, string name, Color back, Color? key, int accentState)
++            {
++                var f = new Form { FormBorderStyle = FormBorderStyle.None, StartPosition = FormStartPosition.Manual, ShowInTaskbar = false,
++                    Bounds = new Rectangle(sc.Bounds.X + x, sc.Bounds.Y + 420, 380, 220), BackColor = back, TopMost = true };
++                if (key != null) f.TransparencyKey = key.Value;
++                var lbl = new Label { Text = "22.1°C", AutoSize = false, Dock = DockStyle.Top, Height = 90, Font = new Font("Segoe UI Semibold", 38), ForeColor = Color.White, BackColor = Color.Transparent, TextAlign = ContentAlignment.MiddleCenter };
++                var sub = new Label { Text = name, AutoSize = false, Dock = DockStyle.Top, Height = 40, Font = new Font("Segoe UI", 14), ForeColor = Color.FromArgb(220, 255, 255, 255), BackColor = Color.Transparent, TextAlign = ContentAlignment.MiddleCenter };
++                f.Controls.Add(sub); f.Controls.Add(lbl);
++                f.Paint += (_, e) => { e.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias; using var br = new SolidBrush(Color.FromArgb(0, 200, 230)); e.Graphics.FillEllipse(br, 20, 150, 340, 14); };
++                f.Show();
++                if (accentState != 0)
++                {
++                    var a = new ACCENT { State = accentState, Flags = 2, Gradient = 0 };
++                    var ptr = Marshal.AllocHGlobal(Marshal.SizeOf(a)); Marshal.StructureToPtr(a, ptr, false);
++                    var d = new WCAD { Attr = 19, Data = ptr, Size = Marshal.SizeOf(a) };
++                    SetWindowCompositionAttribute(f.Handle, ref d); Marshal.FreeHGlobal(ptr);
++                }
++                forms.Add(f); return f;
++            }
++            dynamic? shell = null;
++            try { shell = Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application")!); shell!.ToggleDesktop(); } catch (Exception) { shell = null; }
++            void Pump(int ms) { var end = DateTime.UtcNow.AddMilliseconds(ms); while (DateTime.UtcNow < end) { Application.DoEvents(); System.Threading.Thread.Sleep(15); } }
++            Pump(2500);
++            Make(40, "A: key=Black", Color.Black, Color.Black, 0);
++            Make(450, "B: key=(1,2,3)", Color.FromArgb(1, 2, 3), Color.FromArgb(1, 2, 3), 0);
++            Make(860, "C: accent TRANSPARENTGRADIENT", Color.Black, null, 2);
++            Make(1270, "D: accent ACRYLIC a=0", Color.Black, null, 4);
++            Pump(2500);
++            using var shot = new Bitmap(sc.Bounds.Width, 700);
++            using (var g = Graphics.FromImage(shot)) g.CopyFromScreen(sc.Bounds.X, sc.Bounds.Y + 380, 0, 0, shot.Size);
++            shot.Save(Path.Combine(folder, "transparency.png"), System.Drawing.Imaging.ImageFormat.Png);
++            foreach (var f in forms) f.Close();
++            if (shell != null) { try { shell.ToggleDesktop(); } catch (Exception) { } }
++            return 0;
++        }
++
++        /// <summary>`--test-widgets <folder> [mode]`: ανοίγει τα πραγματικά native widgets με το δοσμένο WidgetsThemeMode (π.χ. Transparent) πάνω στο desktop + screenshot.</summary>
++        public static int TestWidgets(string folder, string mode)
++        {
++            Directory.CreateDirectory(folder);
++            var st = AppSettings.Load(); st.WidgetsThemeMode = mode; st.Save();
++            var sc = Screen.PrimaryScreen ?? Screen.AllScreens[0];
++            dynamic? shell = null;
++            try { shell = Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application")!); shell!.ToggleDesktop(); } catch (Exception) { shell = null; }
++            void Pump(int ms) { var end = DateTime.UtcNow.AddMilliseconds(ms); while (DateTime.UtcNow < end) { Application.DoEvents(); System.Threading.Thread.Sleep(15); } }
++            Pump(2500);
++            var ids = new[] { "clock", "sysmon", "weather", "network", "disk" };
++            var wins = new System.Collections.Generic.List<Form>();
++            int x = 700;
++            foreach (var id in ids)
++            {
++                var w = new WidgetWindow(id, sc.Bounds.X + x, sc.Bounds.Y + 180, 300, 260);
++                w.Show(); wins.Add(w); x += 320;
++            }
++            Pump(5000);
++            using var shot = new Bitmap(sc.Bounds.Width, 520);
++            using (var g = Graphics.FromImage(shot)) g.CopyFromScreen(sc.Bounds.X, sc.Bounds.Y + 150, 0, 0, shot.Size);
++            shot.Save(Path.Combine(folder, $"widgets_{mode}.png"), System.Drawing.Imaging.ImageFormat.Png);
++            foreach (var f in wins) f.Close();
++            if (shell != null) { try { shell.ToggleDesktop(); } catch (Exception) { } }
++            return 0;
++        }
++
++        private static string WeatherProbe()
++        {
++            var w = System.Diagnostics.Stopwatch.StartNew();
++            string json = Task.Run(() => WeatherService.GetWallpaperWeatherJsonAsync(37.9838, 23.7275)).GetAwaiter().GetResult();   // thread pool: never block the UI sync context
++            var o = new StringBuilder($"Wallpaper weather ({w.ElapsedMilliseconds} ms): {(json.Contains("\"ok\":true") ? "OK" : "FAILED")} {json[..Math.Min(json.Length, 160)]}\n");
++            var n = Task.Run(() => WeatherService.GetNormalizedWeatherAsync(37.9838, 23.7275)).GetAwaiter().GetResult();
++            o.Append($"Widget weather: {(n == null ? "FAILED" : $"OK {n.TemperatureC}C via {n.Source}")}");
++            return o.ToString();
++        }
++    }
++}
+diff --git a/src/Services/HardwareProfileService.cs b/src/Services/HardwareProfileService.cs
+index d62016d..4ff6b28 100644
+--- a/src/Services/HardwareProfileService.cs
++++ b/src/Services/HardwareProfileService.cs
+@@ -27,6 +27,9 @@ namespace MotionDesk.Services
+         private static readonly object _sync = new();
+         private static HardwareTier? _cached;
+ 
++        /// <summary>Διακοσμητικά animations (παλμοί, κύματα) τρέχουν 3× πιο αραιά σε αδύναμα συστήματα (Low tier).</summary>
++        public static int ScaleDecorativeInterval(int baseMs) => CurrentTier == HardwareTier.Low ? baseMs * 3 : baseMs;
++
+         public static HardwareTier CurrentTier
+         {
+             get { lock (_sync) { return _cached ??= Compute(); } }
+diff --git a/src/UI/Flicker.cs b/src/UI/Flicker.cs
+new file mode 100644
+index 0000000..822b2f0
+--- /dev/null
++++ b/src/UI/Flicker.cs
+@@ -0,0 +1,51 @@
++using System;
++using System.Reflection;
++using System.Runtime.InteropServices;
++using System.Windows.Forms;
++
++namespace MotionDesk.UI
++{
++    // Κεντρική αντι-flicker υποδομή. Τρεις πηγές flicker σε WinForms:
++    //   1. container controls (Panel/FlowLayoutPanel/TableLayoutPanel/...) χωρίς double buffering — κάθε resize/layout
++    //      ζωγραφίζει πρώτα το φόντο και μετά τα παιδιά (ορατό "αναβόσβημα"/λευκά τετραγωνάκια)
++    //   2. ανακατασκευή σελίδας (Controls.Clear + Add) με ενδιάμεσα repaints
++    //   3. WebView2 hosts: εκεί ΔΕΝ πρέπει να μπει double buffering/WS_EX_COMPOSITED (σπάει το DirectComposition)
++    public static class Flicker
++    {
++        private static readonly PropertyInfo? DoubleBufferedProp =
++            typeof(Control).GetProperty("DoubleBuffered", BindingFlags.Instance | BindingFlags.NonPublic);
++
++        [DllImport("user32.dll")] private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
++        private const int WM_SETREDRAW = 0x000B;
++
++        private static bool IsWebHost(Control c) => c.GetType().Name.Contains("WebView", StringComparison.OrdinalIgnoreCase);
++
++        /// <summary>Ενεργοποιεί double buffering στο control ΚΑΙ σε κάθε μελλοντικό παιδί του (αναδρομικά).</summary>
++        public static void Attach(Control root)
++        {
++            if (root == null || IsWebHost(root)) return;
++            try { DoubleBufferedProp?.SetValue(root, true); } catch (Exception) { }
++            foreach (Control child in root.Controls) Attach(child);
++            root.ControlAdded -= OnControlAdded;   // idempotent
++            root.ControlAdded += OnControlAdded;
++        }
++
++        private static void OnControlAdded(object? sender, ControlEventArgs e)
++        {
++            if (e.Control != null) Attach(e.Control);
++        }
++
++        /// <summary>Εκτελεί μια μαζική αλλαγή (π.χ. αλλαγή σελίδας) χωρίς ενδιάμεσα repaints και ζωγραφίζει ΜΙΑ φορά στο τέλος.</summary>
++        public static void BatchRedraw(Control c, Action work)
++        {
++            if (c == null || !c.IsHandleCreated) { work(); return; }
++            SendMessage(c.Handle, WM_SETREDRAW, IntPtr.Zero, IntPtr.Zero);
++            try { work(); }
++            finally
++            {
++                SendMessage(c.Handle, WM_SETREDRAW, new IntPtr(1), IntPtr.Zero);
++                c.Invalidate(true);
++            }
++        }
++    }
++}
+diff --git a/src/UI/MainWindow.cs b/src/UI/MainWindow.cs
+index 4340a41..ddfabec 100644
+--- a/src/UI/MainWindow.cs
++++ b/src/UI/MainWindow.cs
+@@ -81,6 +81,7 @@ namespace MotionDesk.UI
+             // DoubleBuffered = true (η καθιερωμένη τεχνική για Form, χωρίς UserPaint) διπλασιάζει
+             // την απόδοση χωρίς να πειράξει το background-erase pipeline.
+             DoubleBuffered = true;
++            Flicker.Attach(this);   // κάθε container/παιδί (τωρινό και μελλοντικό) με double buffering
+             var appSettings = AppSettings.Load();
+             WidgetSnapEngine.EnableGridSnap = appSettings.GridSnap;
+             WidgetSnapEngine.SnapThreshold = Math.Clamp(appSettings.SnapThreshold, 5, 50);
+@@ -117,7 +118,7 @@ namespace MotionDesk.UI
+             }
+ 
+             // "Αναπνέουσα" λάμψη στο λογότυπο του sidebar (όχι πλέον στο tray icon).
+-            _brandPulseTimer = new System.Windows.Forms.Timer { Interval = 60 };
++            _brandPulseTimer = new System.Windows.Forms.Timer { Interval = HardwareProfileService.ScaleDecorativeInterval(60) };
+             _brandPulseTimer.Tick += (_, _) => { _brandPulseT += 0.08; _brandDot.Invalidate(); };
+             _brandPulseTimer.Start();
+ 
+@@ -215,15 +216,17 @@ namespace MotionDesk.UI
+                 // τρέχουσα σελίδα) — χωρίς αυτό, κάθε ενδιάμεσο Controls.Clear()/Add() προκαλούσε
+                 // δικό του layout+repaint pass, ορατό ως στιγμιαία "λευκά τετραγωνάκια" στο σημείο
+                 // που μόλις άδειασε πριν γεμίσει ξανά.
+-                SuspendLayout();
+-                try
++                Flicker.BatchRedraw(this, () =>
+                 {
+-                    ApplyChromeColors();
+-                    RebuildSidebarNav();
+-                    if (_pageBuilders.TryGetValue(_currentPageKey, out var builder)) builder();
+-                }
+-                finally { ResumeLayout(true); }
+-                Invalidate(true);
++                    SuspendLayout();
++                    try
++                    {
++                        ApplyChromeColors();
++                        RebuildSidebarNav();
++                        if (_pageBuilders.TryGetValue(_currentPageKey, out var builder)) builder();
++                    }
++                    finally { ResumeLayout(true); }
++                });
+             }));
+         }
+ 
+@@ -396,7 +399,7 @@ namespace MotionDesk.UI
+             _header.Controls.Add(_pageTitle);
+             _headerRule = new Panel { Dock = DockStyle.Bottom, Height = 1 };
+             _header.Controls.Add(_headerRule);
+-            _headerWaveTimer = new System.Windows.Forms.Timer { Interval = 45 };
++            _headerWaveTimer = new System.Windows.Forms.Timer { Interval = HardwareProfileService.ScaleDecorativeInterval(45) };
+             _headerWaveTimer.Tick += (_, _) => { _headerWaveT += 0.03; _header.Invalidate(); };
+             _headerWaveTimer.Start();
+ 
+@@ -895,6 +898,11 @@ namespace MotionDesk.UI
+         private void SetPage(string titleKey, Control control)
+         {
+             _pageTitle.Text = LocalizationManager.T(titleKey);
++            Flicker.BatchRedraw(_content, () => SetPageCore(control));
++        }
++
++        private void SetPageCore(Control control)
++        {
+             _content.SuspendLayout();
+             // ΔΙΟΡΘΩΣΗ πραγματικού bug: Controls.Clear() αφαιρεί τα child controls από τη συλλογή
+             // αλλά ΔΕΝ τα κάνει Dispose — έτσι το παλιό page panel (π.χ. του Audio Enhancement, με
+@@ -3417,6 +3425,7 @@ WmvConversionService.PromptInstallFfmpeg(wmvFiles.Length);
+         // πάντα σταθερό, ενώ το ύψος συνεχίζει να υπολογίζεται κανονικά από το περιεχόμενο.
+         private sealed class FixedWidthPanel : Panel
+         {
++            public FixedWidthPanel() { DoubleBuffered = true; }
+             public int FixedWidth { get; set; }
+             public override Size GetPreferredSize(Size proposedSize)
+             {
+@@ -3431,6 +3440,7 @@ WmvConversionService.PromptInstallFfmpeg(wmvFiles.Length);
+         // ήταν AutoSize+GrowAndShrink με απλή ιδιότητα Width (όχι πραγματικά "κλειδωμένο" πλάτος).
+         private sealed class FixedWidthFlowPanel : FlowLayoutPanel
+         {
++            public FixedWidthFlowPanel() { DoubleBuffered = true; }
+             public int FixedWidth { get; set; }
+             public override Size GetPreferredSize(Size proposedSize)
+             {
+@@ -4004,6 +4014,7 @@ WmvConversionService.PromptInstallFfmpeg(wmvFiles.Length);
+         {
+             public SettingsView()
+             {
++                DoubleBuffered = true;
+                 BackColor = UiTheme.Background;
+                 AutoScroll = true;
+                 GlassBlur.ApplyScrollbarTheme(this, UiTheme.Background.GetBrightness() < 0.5f);
+diff --git a/src/Widgets/DeskContainerWindow.cs b/src/Widgets/DeskContainerWindow.cs
+index 84477b3..9d2b99e 100644
+--- a/src/Widgets/DeskContainerWindow.cs
++++ b/src/Widgets/DeskContainerWindow.cs
+@@ -65,6 +65,7 @@ namespace MotionDesk.Widgets
+ 
+         public DeskContainerWindow(string containerId, string title, int x, int y, int width, int height)
+         {
++            Flicker.Attach(this);
+             _containerId = containerId;
+             _title = title;
+             _expandedHeight = height;
+diff --git a/src/Widgets/DeskStripWindow.cs b/src/Widgets/DeskStripWindow.cs
+index bf9ccbc..22d8052 100644
+--- a/src/Widgets/DeskStripWindow.cs
++++ b/src/Widgets/DeskStripWindow.cs
+@@ -36,6 +36,7 @@ namespace MotionDesk.Widgets
+ 
+         public DeskStripWindow()
+         {
++            MotionDesk.UI.Flicker.Attach(this);
+             FormBorderStyle = FormBorderStyle.None;
+             StartPosition = FormStartPosition.Manual;
+             ShowInTaskbar = false;
+diff --git a/src/Widgets/SafeModeBanner.cs b/src/Widgets/SafeModeBanner.cs
+index 96da5b6..12d303a 100644
+--- a/src/Widgets/SafeModeBanner.cs
++++ b/src/Widgets/SafeModeBanner.cs
+@@ -15,6 +15,7 @@ namespace MotionDesk.Widgets
+     {
+         public SafeModeBanner()
+         {
++            MotionDesk.UI.Flicker.Attach(this);
+             var area = (Screen.PrimaryScreen ?? Screen.AllScreens[0]).WorkingArea;
+             FormBorderStyle = FormBorderStyle.None;
+             StartPosition = FormStartPosition.Manual;
+diff --git a/src/Widgets/WallpaperInterop.cs b/src/Widgets/WallpaperInterop.cs
+index 350e4fd..8dea4fa 100644
+--- a/src/Widgets/WallpaperInterop.cs
++++ b/src/Widgets/WallpaperInterop.cs
+@@ -111,6 +111,10 @@ namespace MotionDesk.Widgets
+             return shellViewParent;
+         }
+ 
++        [DllImport("user32.dll")]
++        private static extern IntPtr GetWindow(IntPtr hWnd, uint uCmd);
++        private const uint GW_CHILD = 5, GW_HWNDLAST = 1;
++
+         private const int GWL_EXSTYLE = -20;
+         private const long WS_EX_NOREDIRECTIONBITMAP = 0x00200000L;
+ 
+@@ -159,25 +163,29 @@ namespace MotionDesk.Widgets
+             // στιγμή που επιστρέφει το SendMessageTimeout -> μικρό retry loop.
+             for (int attempt = 0; attempt < 8; attempt++)
+             {
+-                // SMTO_ABORTIFHUNG (0x0002): μην περιμένεις όλο το timeout αν ο Explorer έχει
+-                // κολλήσει — γύρνα αμέσως αντί να μπλοκάρεις έως 1000ms άδικα ανά προσπάθεια.
+-                SendMessageTimeout(progman, 0x052C, IntPtr.Zero, IntPtr.Zero, 0x0002, 1000, out _);
+-                SendMessageTimeout(progman, 0x052C, new IntPtr(0xD), new IntPtr(1), 0x0002, 1000, out _);
+-
++                // Raised desktop (24H2+): ΕΠΑΛΗΘΕΥΜΕΝΟ ότι κάθε επιπλέον 0x052C ξαναδημιουργεί το system WorkerW (άλλαζε
++                // το handle του σε κάθε attach/settle-recheck) και χαλάει το z-order — όπως και στο Lively, ο μηχανισμός
++                // στέλνει το μήνυμα ΜΙΑ φορά και μόνο αν δεν υπάρχει ήδη WorkerW child του Progman.
+                 if (raised)
+                 {
+-                    // Πρώτη προσπάθεια (απλούστερη, επιβεβαιωμένη ΚΑΙ από δεύτερο ανεξάρτητο
+-                    // ενεργό project που κάνει ακριβώς την ίδια δουλειά με WebView2 —
+-                    // bbabcock1990/tool-animated-wallpapers): τα ίδια τα Windows δημιουργούν ΗΔΗ
+-                    // ένα WorkerW-παιδί του Progman, σωστά τοποθετημένο πίσω από το DefView, για
+-                    // να ζωγραφίσει το προεπιλεγμένο φόντο· γίνεσαι child ΑΥΤΟΥ αντί να παλεύεις
+-                    // μόνος σου με το z-order σχετικά με το SHELLDLL_DefView.
+-                    IntPtr systemWallpaperWorkerW = FindWindowEx(progman, IntPtr.Zero, "WorkerW", null);
+-                    if (systemWallpaperWorkerW != IntPtr.Zero && AttachClassic(windowHandle, systemWallpaperWorkerW, targetBounds))
+-                        return true;
++                    if (FindWindowEx(progman, IntPtr.Zero, "WorkerW", null) == IntPtr.Zero)
++                        SendMessageTimeout(progman, 0x052C, new IntPtr(0xD), new IntPtr(1), 0x0002, 1000, out _);
++                }
++                else
++                {
++                    // SMTO_ABORTIFHUNG (0x0002): μην περιμένεις όλο το timeout αν ο Explorer έχει κολλήσει.
++                    SendMessageTimeout(progman, 0x052C, IntPtr.Zero, IntPtr.Zero, 0x0002, 1000, out _);
++                    SendMessageTimeout(progman, 0x052C, new IntPtr(0xD), new IntPtr(1), 0x0002, 1000, out _);
++                }
+ 
+-                    // Fallback (πιο σύνθετο, από τη Lively Wallpaper): attach απευθείας στο
+-                    // Progman με ρητό z-order "αμέσως πίσω από το SHELLDLL_DefView".
++                if (raised)
++                {
++                    // Μηχανισμός raised desktop (Windows 11 24H2/25H2/26H2): το Progman έχει WS_EX_NOREDIRECTIONBITMAP, το
++                    // SHELLDLL_DefView είναι layered child του και ένα WorkerW child ΑΠΟ ΚΑΤΩ ζωγραφίζει το wallpaper των
++                    // Windows. Το δικό μας παράθυρο πρέπει να είναι layered (alpha 255) child του Progman, ΑΚΡΙΒΩΣ πίσω από
++                    // το DefView και ΑΠΟ ΠΑΝΩ από το WorkerW — και το WorkerW να μένει το τελευταίο child (EnsureWorkerWZOrder).
++                    // (Επαληθεύτηκε με πραγματικό τεστ pixel στο build 26300: ένα SendToBack() έβαζε το παράθυρο ΚΑΤΩ από το
++                    // WorkerW => αόρατο wallpaper.)
+                     IntPtr shellDllDefView = FindWindowEx(progman, IntPtr.Zero, "SHELLDLL_DefView", null);
+                     if (shellDllDefView != IntPtr.Zero && AttachRaisedDesktop(windowHandle, progman, shellDllDefView, targetBounds))
+                         return true;
+@@ -208,23 +216,61 @@ namespace MotionDesk.Widgets
+         // μας κώδικας, όχι αντιγραμμένος — η ίδια η τεχνική/σειρά ενεργειών επαληθεύτηκε εκεί).
+         private static bool AttachRaisedDesktop(IntPtr windowHandle, IntPtr progman, IntPtr shellDllDefView, Rectangle targetBounds)
+         {
+-            MakeChildStyle(windowHandle);
+-            SetParent(windowHandle, progman);
+-            if (GetAncestor(windowHandle, GA_PARENT) != progman) return false;
++            // IDEMPOTENT: τα settle re-checks ξανακαλούν το attach κάθε 1,5 s. Αν το παράθυρο είναι ήδη child του Progman, ΔΕΝ
++            // ξανακάνουμε SetWindowLong(style)/SetParent — αυτό αναβόσβηνε (εξαφανιζόταν για ~1 s) το wallpaper.
++            if (GetAncestor(windowHandle, GA_PARENT) != progman)
++            {
++                MakeChildStyle(windowHandle);
++                SetParent(windowHandle, progman);
++                if (GetAncestor(windowHandle, GA_PARENT) != progman) return false;
++            }
+ 
+             RepositionRelativeToParent(windowHandle, progman, targetBounds, shellDllDefView);
++            EnsureWorkerWZOrder(progman);
+             LastAttachedWorkerW = progman;
+             return true;
+         }
+ 
++        // Το system WorkerW (wallpaper των Windows) πρέπει να είναι το ΤΕΛΕΥΤΑΙΟ child του Progman, κάτω από το δικό μας.
++        private static void EnsureWorkerWZOrder(IntPtr progman)
++        {
++            IntPtr workerW = FindWindowEx(progman, IntPtr.Zero, "WorkerW", null);
++            if (workerW == IntPtr.Zero) return;
++            IntPtr last = GetWindow(progman, GW_CHILD);
++            if (last != IntPtr.Zero) last = GetWindow(last, GW_HWNDLAST);
++            if (last != workerW)
++                SetWindowPos(workerW, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
++        }
++
++        /// <summary>Αντικαθιστά το Form.SendToBack(): σε raised desktop το HWND_BOTTOM θα έβαζε το παράθυρο ΚΑΤΩ από το
++        /// system WorkerW (αόρατο wallpaper). Εδώ το βάζουμε ακριβώς πίσω από το SHELLDLL_DefView.</summary>
++        public static void KeepBehindIcons(IntPtr windowHandle)
++        {
++            IntPtr progman = FindWindowEx(IntPtr.Zero, IntPtr.Zero, "Progman", null);
++            if (progman != IntPtr.Zero && IsRaisedDesktop(progman) && GetAncestor(windowHandle, GA_PARENT) == progman)
++            {
++                IntPtr defView = FindWindowEx(progman, IntPtr.Zero, "SHELLDLL_DefView", null);
++                if (defView != IntPtr.Zero)
++                {
++                    SetWindowPos(windowHandle, defView, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
++                    EnsureWorkerWZOrder(progman);
++                    return;
++                }
++            }
++            SetWindowPos(windowHandle, HWND_BOTTOM, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
++        }
++
+         // Κλασικό μονοπάτι (Windows 10 / παλαιότερα Windows 11 builds): parent = ο ξεχωριστός
+         // "κενός" WorkerW-αδερφός (ή το Progman απευθείας ως τελευταία λύση) — αμετάβλητο από
+         // πριν, ήδη επιβεβαιωμένο ότι δουλεύει σε αυτή τη διάταξη.
+         private static bool AttachClassic(IntPtr windowHandle, IntPtr target, Rectangle targetBounds)
+         {
+-            MakeChildStyle(windowHandle);
+-            SetParent(windowHandle, target);
+-            if (GetAncestor(windowHandle, GA_PARENT) != target) return false;
++            if (GetAncestor(windowHandle, GA_PARENT) != target)   // idempotent, βλ. AttachRaisedDesktop
++            {
++                MakeChildStyle(windowHandle);
++                SetParent(windowHandle, target);
++                if (GetAncestor(windowHandle, GA_PARENT) != target) return false;
++            }
+ 
+             RepositionRelativeToParent(windowHandle, target, targetBounds, HWND_BOTTOM);
+             LastAttachedWorkerW = target;
+@@ -271,7 +317,11 @@ namespace MotionDesk.Widgets
+             if (!GetWindowRect(parent, out var parentRect)) return;
+             int relX = targetBounds.X - parentRect.Left;
+             int relY = targetBounds.Y - parentRect.Top;
+-            MoveWindow(windowHandle, relX, relY, targetBounds.Width, targetBounds.Height, true);
++            // Μετακίνηση ΜΟΝΟ αν χρειάζεται: ένα MoveWindow(repaint) στην ίδια θέση προκαλεί άσκοπο repaint/flicker.
++            bool sameRect = GetWindowRect(windowHandle, out var cur)
++                && cur.Left - parentRect.Left == relX && cur.Top - parentRect.Top == relY
++                && cur.Right - cur.Left == targetBounds.Width && cur.Bottom - cur.Top == targetBounds.Height;
++            if (!sameRect) MoveWindow(windowHandle, relX, relY, targetBounds.Width, targetBounds.Height, true);
+ 
+             // insertAfter = HWND_BOTTOM (κλασικό μονοπάτι: πίσω από ΟΛΑ τα αδέρφια μέσα στο
+             // WorkerW-αδερφό, δεν υπάρχουν εικονίδια εκεί ούτως ή άλλως) ή το ίδιο το
+diff --git a/src/Widgets/WallpaperWindow.cs b/src/Widgets/WallpaperWindow.cs
+index b856bb8..8288c5a 100644
+--- a/src/Widgets/WallpaperWindow.cs
++++ b/src/Widgets/WallpaperWindow.cs
+@@ -500,7 +500,7 @@ namespace MotionDesk.Widgets
+         {
+             if (_webView != null) _webView.Visible = true;
+             Show();
+-            SendToBack();
++            KeepBehindIcons();
+             Revealed?.Invoke();
+         }
+ 
+@@ -515,7 +515,19 @@ namespace MotionDesk.Widgets
+                 _revealTimeout.Tick += (_, _) =>
+                 {
+                     _revealTimeout?.Stop();
+-                    if (_wantShow && !IsDisposed && !Visible) { _wantShow = false; ShowRevealed(); }
++                    if (_wantShow && !IsDisposed && !Visible)
++                    {
++                        // Αν το WebView2 δεν ξεκίνησε, ΜΗΝ αποκαλύπτεις συμπαγές σκούρο παράθυρο πάνω από το φόντο
++                        // των Windows (φαινόταν ως "το wallpaper δεν δουλεύει"): ξαναδοκίμασε και κράτα το κρυφό.
++                        if (_webView?.CoreWebView2 == null)
++                        {
++                            MotionDesk.Services.AttachLog.Write($"[{TargetScreen.DeviceName}] WebView2 not ready after 4s - keeping window hidden, retrying init");
++                            if (!_initializing) _ = InitializeWebViewAsync();
++                            _revealTimeout?.Stop(); _revealTimeout?.Start();
++                            return;
++                        }
++                        _wantShow = false; ShowRevealed();
++                    }
+                 };
+             }
+             _revealTimeout.Stop(); _revealTimeout.Start();
+@@ -569,6 +581,8 @@ namespace MotionDesk.Widgets
+         // Handle αναγκάζει τη δημιουργία του native handle χωρίς να κάνει το Form ορατό), και το
+         // TryAttachAsync είναι το ΜΟΝΟ σημείο που καλεί Show(), αφού πρώτα έχει ήδη γίνει
+         // SendToBack πίσω από τα εικονίδια.
++        private void KeepBehindIcons() => WallpaperInterop.KeepBehindIcons(Handle);
++
+         public void BeginAttach() => _ = TryAttachAsync();
+ 
+         protected override void OnHandleCreated(EventArgs e)
+@@ -600,7 +614,7 @@ namespace MotionDesk.Widgets
+             if (attached)
+             {
+                 IsAttached = true;
+-                SendToBack();
++                KeepBehindIcons();
+                 _reattachTimer?.Stop();
+                 RevealWhenReady();
+                 BeginSettleRecheck();
+@@ -637,7 +651,7 @@ namespace MotionDesk.Widgets
+                 bool ok = await Task.Run(() => WallpaperInterop.AttachToDesktop(handle, bounds));
+                 MotionDesk.Services.AttachLog.Write($"[{TargetScreen.DeviceName}] settle re-check ({14 - _settleAttemptsLeft}/14) {(ok ? "OK" : "FAILED")}");
+                 if (IsDisposed) return;
+-                if (ok) SendToBack();
++                if (ok) KeepBehindIcons();
+             };
+             _settleTimer.Start();
+         }
+@@ -655,7 +669,7 @@ namespace MotionDesk.Widgets
+             if (attached)
+             {
+                 IsAttached = true;
+-                SendToBack();
++                KeepBehindIcons();
+                 RevealWhenReady();
+                 BeginSettleRecheck();
+             }
+@@ -750,10 +764,14 @@ namespace MotionDesk.Widgets
+                 // παιχνίδι) θα έπαιζε κανονικά πίσω από το παιχνίδι.
+                 _webView.CoreWebView2.NavigationCompleted += (_, _) => { if (_paused) _ = SetPausedAsync(true); };
+                 if (File.Exists(htmlPath)) _webView.CoreWebView2.Navigate(htmlPath);
++                else MotionDesk.Services.AttachLog.Write($"[{TargetScreen.DeviceName}] wallpaper page MISSING: {htmlPath}");
+             }
+             catch (Exception ex)
+             {
+                 System.Diagnostics.Debug.WriteLine($"Wallpaper WebView2 initialization failed: {ex}");
++                MotionDesk.Services.AttachLog.Write($"[{TargetScreen.DeviceName}] WebView2 init FAILED: {ex.GetType().Name}: {ex.Message} (runtime={WebView2Support.GetRuntimeVersion() ?? "MISSING"})");
++                // Καθάρισε το μισο-φτιαγμένο control ώστε η επόμενη προσπάθεια να ξεκινά καθαρά.
++                try { if (_webView != null && _webView.CoreWebView2 == null) { Controls.Remove(_webView); _webView.Dispose(); _webView = null; } } catch (Exception) { }
+             }
+             finally { _initializing = false; }
+         }
+diff --git a/src/Widgets/WebView2Support.cs b/src/Widgets/WebView2Support.cs
+index dc041f6..958c9c0 100644
+--- a/src/Widgets/WebView2Support.cs
++++ b/src/Widgets/WebView2Support.cs
+@@ -8,10 +8,27 @@ namespace MotionDesk.Widgets
+     /// <summary>Creates one shared WebView2 environment for all rich-content surfaces.</summary>
+     public static class WebView2Support
+     {
+-        private static readonly Lazy<Task<CoreWebView2Environment>> _environment =
+-            new(CreateEnvironmentAsyncCore);
++        // ΟΧΙ Lazy<Task>: ένα αποτυχημένο Task (π.χ. λείπει το WebView2 Runtime) θα έμενε cached για όλη τη
++        // συνεδρία και το wallpaper δεν θα ανέκαμπτε ποτέ, ούτε αφού ο χρήστης εγκαταστήσει το runtime.
++        private static Task<CoreWebView2Environment>? _environment;
++        private static readonly object _envLock = new();
+ 
+-        public static Task<CoreWebView2Environment> CreateEnvironmentAsync() => _environment.Value;
++        public static Task<CoreWebView2Environment> CreateEnvironmentAsync()
++        {
++            lock (_envLock)
++            {
++                if (_environment == null || _environment.IsFaulted || _environment.IsCanceled)
++                    _environment = CreateEnvironmentAsyncCore();
++                return _environment;
++            }
++        }
++
++        /// <summary>Έκδοση WebView2 Runtime ή null αν λείπει (για διαγνωστικά και μηνύματα σφάλματος).</summary>
++        public static string? GetRuntimeVersion()
++        {
++            try { return CoreWebView2Environment.GetAvailableBrowserVersionString(); }
++            catch (Exception) { return null; }
++        }
+ 
+         // Σκληραγώγηση των WebView2 που φιλοξενούν ΜΟΝΟ τοπικές σελίδες της εφαρμογής (wallpaper/widgets) και
+         // εκθέτουν host objects (WallpaperBridge/WidgetBridge): κανένα link/σφάλμα δεν πρέπει να μπορεί να
+@@ -30,6 +47,17 @@ namespace MotionDesk.Widgets
+                 if (!e.Uri.StartsWith("file:", StringComparison.OrdinalIgnoreCase)) e.Cancel = true;
+             };
+             core.NewWindowRequested += (_, e) => e.Handled = true;
++            // Crash του GPU/renderer process: χωρίς handler το wallpaper έμενε παγωμένο/λευκό μέχρι επανεκκίνηση.
++            core.ProcessFailed += (_, e) =>
++            {
++                MotionDesk.Services.AttachLog.Write($"WebView2 ProcessFailed: {e.ProcessFailedKind} reason={e.Reason} exit={e.ExitCode}");
++                if (e.ProcessFailedKind is CoreWebView2ProcessFailedKind.RenderProcessExited
++                    or CoreWebView2ProcessFailedKind.RenderProcessUnresponsive
++                    or CoreWebView2ProcessFailedKind.GpuProcessExited)
++                {
++                    try { core.Reload(); } catch (Exception) { }
++                }
++            };
+         }
+ 
+         private static async Task<CoreWebView2Environment> CreateEnvironmentAsyncCore()
+@@ -41,7 +69,12 @@ namespace MotionDesk.Widgets
+                 Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                 "Opsis", "WebView2");
+             Directory.CreateDirectory(userDataFolder);
+-            return await CoreWebView2Environment.CreateAsync(userDataFolder: userDataFolder).ConfigureAwait(true);
++            // Λιγότερη μνήμη/CPU σε αδύναμα συστήματα: χωρίς background networking/sync/translate, χωρίς renderer
++            // backgrounding (το wallpaper είναι πίσω από όλα, τα Windows θα το "κοιμίζανε").
++            var options = new CoreWebView2EnvironmentOptions(
++                "--disable-features=msSmartScreenProtection,Translate,msEdgeSync --disable-background-networking " +
++                "--disable-renderer-backgrounding --disable-backgrounding-occluded-windows --autoplay-policy=no-user-gesture-required");
++            return await CoreWebView2Environment.CreateAsync(null, userDataFolder, options).ConfigureAwait(true);
+         }
+     }
+ }
+diff --git a/src/Widgets/WidgetEngine.cs b/src/Widgets/WidgetEngine.cs
+index 920f800..66dac48 100644
+--- a/src/Widgets/WidgetEngine.cs
++++ b/src/Widgets/WidgetEngine.cs
+@@ -255,6 +255,7 @@ namespace MotionDesk.Widgets
+ 
+         public WidgetWindow(string widgetId, int defaultX, int defaultY, int width, int height)
+         {
++            Flicker.Attach(this);
+             WidgetId = widgetId;
+             this.FormBorderStyle = FormBorderStyle.None;
+             this.StartPosition = FormStartPosition.Manual;
+@@ -2006,109 +2007,149 @@ namespace MotionDesk.Widgets
+         }
+     }
+ 
+-    // "Ομορφότερο" System Monitor — 4 γραμμές (CPU/RAM/Δίκτυο/GPU) καθεμιά με μεγαλύτερο, bold,
+-    // έγχρωμο κείμενο τιμής ΚΑΙ μια ενσωματωμένη μπάρα-μετρητή δίπλα, αντί για γυμνό
+-    // πολυγραμμικό κείμενο — ζητήθηκε ρητά.
++    // System Monitor — σύγχρονο "dashboard tiles" στυλ (SeelenUI / Windows 11 Widgets): ένα στρογγυλεμένο tile ανά μέτρηση
++    // (CPU/RAM/Δίκτυο/GPU) με σταθερό χρώμα-ταυτότητα, μικρή ετικέτα, μεγάλη τιμή, υπο-κείμενο και sparkline-ιστορικό
++    // (area με gradient) στο πίσω μέρος. Κόκκινο ΜΟΝΟ πάνω από 90% ως προειδοποίηση. Προσαρμόζεται στο μέγεθος:
++    // σε μικρό ύψος ή στενό πλάτος κρύβονται οι δευτερεύουσες λεπτομέρειες αντί να κόβονται.
+     internal sealed class SystemMonitorRowsControl : Control
+     {
+-        private double _cpuPct;
+-        private double _ramPct; private string _ramSub = "";
+-        private double _netDown, _netUp; private double _netPeak = 64;
+-        private double? _gpuPct; private string _gpuSub = "";
++        private const int HistoryLength = 60;   // 60 δείγματα × 2 s = 2 λεπτά ιστορικού
++
++        private sealed class Series
++        {
++            public readonly Queue<double> Values = new();
++            public void Push(double v01) { Values.Enqueue(Math.Clamp(v01, 0, 1)); while (Values.Count > HistoryLength) Values.Dequeue(); }
++        }
++
++        private double _cpuPct, _ramPct, _netDown, _netUp, _netPeak = 64;
++        private string _ramSub = "", _gpuSub = "";
++        private double? _gpuPct;
++        private readonly Series _cpuH = new(), _ramH = new(), _netH = new(), _gpuH = new();
+ 
+         public SystemMonitorRowsControl()
+         {
+             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+         }
+ 
+-        public void SetCpu(double pct) { _cpuPct = pct; Invalidate(); }
+-        public void SetRam(double pct, string sub) { _ramPct = pct; _ramSub = sub; Invalidate(); }
++        public void SetCpu(double pct) { _cpuPct = pct; _cpuH.Push(pct / 100.0); Invalidate(); }
++        public void SetRam(double pct, string sub) { _ramPct = pct; _ramSub = sub; _ramH.Push(pct / 100.0); Invalidate(); }
+         public void SetNetwork(double downKbps, double upKbps)
+         {
+-            _netDown = downKbps; _netUp = upKbps; _netPeak = Math.Max(_netPeak * 0.98, Math.Max(downKbps, upKbps));
++            _netDown = downKbps; _netUp = upKbps;
++            _netPeak = Math.Max(_netPeak * 0.98, Math.Max(downKbps, upKbps));
++            _netH.Push(_netPeak > 0 ? Math.Max(downKbps, upKbps) / _netPeak : 0);
+             Invalidate();
+         }
+-        public void SetGpu(double? pct, string sub) { _gpuPct = pct; _gpuSub = sub; Invalidate(); }
++        public void SetGpu(double? pct, string sub) { _gpuPct = pct; _gpuSub = sub; _gpuH.Push((pct ?? 0) / 100.0); Invalidate(); }
++
++        private static Color Identity(double pct, Color c) => pct > 90 ? Color.FromArgb(235, 76, 66) : c;
++
++        private static string Rate(double kbps) => kbps >= 1024 ? $"{kbps / 1024:0.0} MB/s" : $"{kbps:0} KB/s";
+ 
+-        // ΑΝΑΣΧΕΔΙΑΣΜΟΣ (ζητήθηκε ρητά "δεν είναι όμορφο, δες τι προτάσεις υπάρχουν στο web") — οι
+-        // 4 στοιβαγμένες γραμμές μπάρας+sparkline αντικαταστάθηκαν από πλέγμα 2x2 δακτυλίων
+-        // (ring gauges), ίδια ακριβώς οπτική γλώσσα με το ήδη αποδεδειγμένα όμορφο widget Δίσκοι
+-        // (DiskRingControl παρακάτω) — συνεπές ύφος σε όλα τα native widgets αντί για δύο
+-        // διαφορετικά στυλ μετρητή. Κοινό μοτίβο σε εργαλεία όπως το Rainmeter: ένας κυκλικός
+-        // μετρητής ανά μέτρηση, τιμή στο κέντρο, ετικέτα από κάτω.
+         protected override void OnPaint(PaintEventArgs e)
+         {
+             var g = e.Graphics;
+             g.SmoothingMode = SmoothingMode.AntiAlias;
++            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
+             using (var bg = new SolidBrush(UiTheme.SurfaceGlass)) g.FillRectangle(bg, ClientRectangle);
+-            if (Width < 40 || Height < 40) return;
+-
+-            float cellW = Width / 2f, cellH = Height / 2f;
+-            double netLevel = _netPeak > 0 ? Math.Clamp(Math.Max(_netDown, _netUp) / _netPeak, 0, 1) : 0;
+-
+-            // ΑΝΑΣΧΕΔΙΑΣΜΟΣ (ζητήθηκε ρητά "δεν είναι όμορφες ούτε ευδιάκριτες οι γραφικές
+-            // απεικονίσεις, δες SeelenUI"): πριν, ΚΑΙ οι 4 δακτύλιοι χρωματίζονταν με το ΙΔΙΟ
+-            // κόκκινο/κίτρινο/πράσινο "traffic light" σχήμα ανάλογα με το ποσοστό - σε συνηθισμένα
+-            // επίπεδα χρήσης (π.χ. CPU 8%, RAM 40%) αυτό σήμαινε ότι όλοι οι δακτύλιοι έβγαιναν στο
+-            // ΙΔΙΟ πράσινο, χωρίς καμία οπτική διαφοροποίηση ανάμεσα στις 4 μετρήσεις - δύσκολο να
+-            // ξεχωρίσεις CPU από RAM με μια ματιά. Το SeelenUI (και τα περισσότερα σύγχρονα system
+-            // monitors) δίνουν σε κάθε μέτρηση το ΔΙΚΟ της σταθερό χρώμα-ταυτότητα· το κόκκινο μένει
+-            // ΜΟΝΟ ως προειδοποίηση υπερφόρτωσης (>90%), πάνω από το κανονικό χρώμα της μέτρησης.
+-            // Κενό (0-4px) ανάμεσα στα 4 κελιά προστέθηκε επίσης - πριν ακουμπούσαν το ένα το άλλο.
+-            const float gap = 3f;
+-            var cpuRect = new RectangleF(0, 0, cellW - gap, cellH - gap);
+-            var ramRect = new RectangleF(cellW + gap, 0, cellW - gap, cellH - gap);
+-            var netRect = new RectangleF(0, cellH + gap, cellW - gap, cellH - gap);
+-            var gpuRect = new RectangleF(cellW + gap, cellH + gap, cellW - gap, cellH - gap);
+-
+-            DrawRingCell(g, cpuRect, "CPU", $"{_cpuPct:0}%", _cpuPct / 100.0, MeterColor(_cpuPct, UiTheme.AccentCyan));
+-            DrawRingCell(g, ramRect, "RAM", $"{_ramPct:0}%", _ramPct / 100.0, MeterColor(_ramPct, UiTheme.AccentBlue));
+-            DrawRingCell(g, netRect, LocalizationManager.T("WidgetText.NetLabel"), $"↓{_netDown:0.0}\n↑{_netUp:0.0}", netLevel, MeterColor(netLevel * 100.0, Color.FromArgb(180, 120, 235)));
+-            DrawRingCell(g, gpuRect, "GPU", _gpuPct.HasValue ? $"{_gpuPct:0}%" : "—", (_gpuPct ?? 0) / 100.0, MeterColor(_gpuPct ?? 0, Color.FromArgb(240, 150, 60)), _gpuSub);
+-        }
+-
+-        // Σταθερό χρώμα-ταυτότητα ανά μέτρηση (identityColor) - γίνεται κόκκινο ΜΟΝΟ πάνω από 90%,
+-        // ως σαφής προειδοποίηση υπερφόρτωσης, όχι ως το συνηθισμένο χρώμα σε κανονικά επίπεδα χρήσης.
+-        private static Color MeterColor(double pct, Color identityColor) => pct > 90 ? Color.FromArgb(235, 76, 66) : identityColor;
+-
+-        private void DrawRingCell(Graphics g, RectangleF cell, string label, string valueText, double level01, Color ringColor, string? footnote = null)
+-        {
+-            using var labelFont = new Font("Segoe UI", Math.Max(7f, cell.Height * 0.085f), FontStyle.Bold);
+-            using var labelBrush = new SolidBrush(UiTheme.TextMuted);
+-            var labelSize = g.MeasureString(label, labelFont);
+-            float labelY = cell.Bottom - labelSize.Height - 2;
+-            g.DrawString(label, labelFont, labelBrush, cell.X + (cell.Width - labelSize.Width) / 2f, labelY);
+-
+-            float ringAreaH = labelY - cell.Y;
+-            float size = Math.Min(cell.Width, ringAreaH) * 0.78f;
+-            if (size < 24) return;
+-            float cx = cell.X + cell.Width / 2f, cy = cell.Y + ringAreaH / 2f;
+-            float thickness = Math.Max(4f, size * 0.12f);
+-            var ringRect = new RectangleF(cx - size / 2f, cy - size / 2f, size, size);
+-            var inset = ringRect; inset.Inflate(-thickness / 2f, -thickness / 2f);
+-
+-            // ΔΙΟΡΘΩΣΗ "το system widget δεν εμφανίζεται σωστά": στο DiskRingControl το ελαφρύ
+-            // track (alpha 70) δεν πειράζει γιατί η χρήση δίσκου σπάνια είναι κοντά στο 0% — εδώ
+-            // όμως Δίκτυο/GPU είναι συχνά σχεδόν άδεια, οπότε με το ίδιο αχνό track ο δακτύλιος
+-            // ουσιαστικά εξαφανίζεται και μένει μόνο μια μικρή "κουκκίδα" από το τόξο. Πιο ορατό
+-            // track εδώ ώστε ο πλήρης κύκλος να φαίνεται πάντα, ακόμα και στο 0%.
+-            using (var trackPen = new Pen(Color.FromArgb(130, UiTheme.Border), thickness) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+-                g.DrawEllipse(trackPen, inset);
+-            float sweep = (float)(Math.Clamp(level01, 0, 1) * 360.0);
+-            if (sweep > 0.5f)
+-                using (var levelPen = new Pen(ringColor, thickness) { StartCap = LineCap.Round, EndCap = LineCap.Round })
+-                    g.DrawArc(levelPen, inset, -90f, sweep);
++            if (Width < 60 || Height < 60) return;
+ 
+-            using var valueFont = new Font("Segoe UI", Math.Max(7f, size * 0.20f), FontStyle.Bold);
+-            using var valueBrush = new SolidBrush(UiTheme.TextPrimary);
+-            using var centerFormat = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+-            g.DrawString(valueText, valueFont, valueBrush, new RectangleF(ringRect.X, ringRect.Y, ringRect.Width, ringRect.Height * (footnote != null ? 0.6f : 1f)), centerFormat);
++            const float pad = 6f, gap = 6f;
++            // Πλατύ widget -> 2×2 πλέγμα, ψηλό/στενό -> 4 γραμμές.
++            bool grid = Width >= Height * 1.1f;
++            int cols = grid ? 2 : 1, rows = grid ? 2 : 4;
++            float tw = (Width - pad * 2 - gap * (cols - 1)) / cols;
++            float th = (Height - pad * 2 - gap * (rows - 1)) / rows;
+ 
+-            if (!string.IsNullOrEmpty(footnote))
++            var tiles = new (string Label, string Value, string Sub, Series H, Color C, double Pct)[]
+             {
+-                using var footFont = new Font("Segoe UI", Math.Max(6f, size * 0.10f));
+-                using var footBrush = new SolidBrush(UiTheme.TextSecondary);
+-                g.DrawString(footnote, footFont, footBrush, new RectangleF(ringRect.X, cy, ringRect.Width, ringRect.Height * 0.4f), centerFormat);
++                ("CPU", $"{_cpuPct:0}%", "", _cpuH, UiTheme.AccentCyan, _cpuPct),
++                ("RAM", $"{_ramPct:0}%", _ramSub, _ramH, UiTheme.AccentBlue, _ramPct),
++                (LocalizationManager.T("WidgetText.NetLabel"), Rate(Math.Max(_netDown, _netUp)), $"↓ {Rate(_netDown)}   ↑ {Rate(_netUp)}", _netH, Color.FromArgb(180, 120, 235), 0),
++                ("GPU", _gpuPct.HasValue ? $"{_gpuPct:0}%" : "—", _gpuSub, _gpuH, Color.FromArgb(240, 150, 60), _gpuPct ?? 0),
++            };
++            for (int i = 0; i < tiles.Length; i++)
++            {
++                int cx = grid ? i % 2 : 0, cy = grid ? i / 2 : i;
++                var r = new RectangleF(pad + cx * (tw + gap), pad + cy * (th + gap), tw, th);
++                DrawTile(g, r, tiles[i].Label, tiles[i].Value, tiles[i].Sub, tiles[i].H, Identity(tiles[i].Pct, tiles[i].C));
++            }
++        }
++
++        private static GraphicsPath Rounded(RectangleF r, float radius)
++        {
++            float d = radius * 2;
++            var p = new GraphicsPath();
++            p.AddArc(r.X, r.Y, d, d, 180, 90); p.AddArc(r.Right - d, r.Y, d, d, 270, 90);
++            p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90); p.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
++            p.CloseFigure();
++            return p;
++        }
++
++        private void DrawTile(Graphics g, RectangleF r, string label, string value, string sub, Series h, Color accent)
++        {
++            if (r.Width < 30 || r.Height < 24) return;
++            float radius = Math.Min(12f, r.Height * 0.22f);
++            using var shape = Rounded(r, radius);
++            // "Πλήρης διαφάνεια": το παράθυρο είναι color-key (Black) - ό,τι ζωγραφίζεται ημιδιαφανές πάνω του γίνεται σκούρο
++            // κουτί (όχι διαφάνεια). Εκεί ζωγραφίζουμε ΜΟΝΟ τις πληροφορίες (κείμενο + γραμμή ιστορικού), χωρίς fill/gradient.
++            bool transparent = UiTheme.IsFullyTransparent;
++            if (!transparent)
++                using (var fill = new SolidBrush(Color.FromArgb(70, UiTheme.Surface))) g.FillPath(fill, shape);
++
++            // Sparkline-ιστορικό (area + γραμμή) στο κάτω ~55% του tile, clipped στο στρογγυλεμένο σχήμα.
++            var state = g.Save();
++            g.SetClip(shape, CombineMode.Intersect);
++            var vals = h.Values.ToArray();
++            if (vals.Length >= 2)
++            {
++                float sx = r.X, sw = r.Width, sh = r.Height * 0.40f, sy = r.Bottom - 3;
++                var pts = new PointF[vals.Length];
++                for (int i = 0; i < vals.Length; i++)
++                    pts[i] = new PointF(sx + sw * (i + (HistoryLength - vals.Length)) / (HistoryLength - 1f), sy - (float)vals[i] * sh);
++                var area = new PointF[pts.Length + 2];
++                Array.Copy(pts, area, pts.Length);
++                area[pts.Length] = new PointF(pts[^1].X, r.Bottom); area[pts.Length + 1] = new PointF(pts[0].X, r.Bottom);
++                if (!transparent)
++                    using (var grad = new LinearGradientBrush(new RectangleF(sx, sy - sh, sw, sh + 4), Color.FromArgb(110, accent), Color.FromArgb(0, accent), LinearGradientMode.Vertical))
++                        g.FillPolygon(grad, area);
++                using var line = new Pen(transparent ? accent : Color.FromArgb(230, accent), transparent ? 2f : 1.6f) { LineJoin = LineJoin.Round };
++                g.DrawLines(line, pts);
++            }
++            g.Restore(state);
++
++            // Λεπτή μπάρα-ταυτότητα αριστερά.
++            using (var bar = new SolidBrush(accent)) g.FillRectangle(bar, r.X + 7, r.Y + 8, 3, Math.Min(r.Height - 16, 26f));
++
++            float textX = r.X + 16;
++            bool roomy = r.Height >= 58;
++            using var labelFont = new Font("Segoe UI Semibold", Math.Clamp(r.Height * 0.15f, 7f, 10f));
++            using var valueFont = new Font("Segoe UI Semibold", Math.Clamp(r.Height * (roomy ? 0.25f : 0.34f), 10f, 20f));
++            using var subFont = new Font("Segoe UI", Math.Clamp(r.Height * 0.12f, 6.5f, 8.5f));
++            using var muted = new SolidBrush(UiTheme.TextMuted);
++            using var primary = new SolidBrush(UiTheme.TextPrimary);
++            using var secondary = new SolidBrush(UiTheme.TextSecondary);
++
++            float valueY = r.Y + 5 + labelFont.GetHeight(g);
++            if (transparent)
++            {
++                // Διακριτική σκιά για αναγνωσιμότητα πάνω σε οποιοδήποτε wallpaper (όχι ακριβώς μαύρο: δεν είναι το color-key).
++                using var shadow = new SolidBrush(Color.FromArgb(255, 14, 14, 18));
++                g.DrawString(label.ToUpperInvariant(), labelFont, shadow, textX + 1, r.Y + 6);
++                g.DrawString(value, valueFont, shadow, textX + 1.5f, valueY);
++            }
++            g.DrawString(label.ToUpperInvariant(), labelFont, muted, textX, r.Y + 5);
++            g.DrawString(value, valueFont, primary, textX, valueY - 1);
++            if (roomy && sub.Length > 0 && r.Width >= 110)
++            {
++                var subRect = new RectangleF(textX, valueY + valueFont.GetHeight(g) - 2, r.Right - textX - 6, subFont.GetHeight(g) + 2);
++                using var fmt = new StringFormat { Trimming = StringTrimming.EllipsisCharacter, FormatFlags = StringFormatFlags.NoWrap };
++                if (transparent)
++                {
++                    using var shadow = new SolidBrush(Color.FromArgb(255, 14, 14, 18));
++                    g.DrawString(sub, subFont, shadow, new RectangleF(subRect.X + 1, subRect.Y + 1, subRect.Width, subRect.Height), fmt);
++                }
++                g.DrawString(sub, subFont, secondary, subRect, fmt);
+             }
+         }
+     }
+diff --git a/src/Widgets/ZoneLayoutEditorForm.cs b/src/Widgets/ZoneLayoutEditorForm.cs
+index 66a8f7a..005c49d 100644
+--- a/src/Widgets/ZoneLayoutEditorForm.cs
++++ b/src/Widgets/ZoneLayoutEditorForm.cs
+@@ -30,6 +30,7 @@ namespace MotionDesk.Widgets
+ 
+         public ZoneLayoutEditorForm(Screen? initialScreen = null)
+         {
++            Flicker.Attach(this);
+             _selectedScreen = initialScreen ?? Screen.PrimaryScreen ?? Screen.AllScreens[0];
+             _selectedTemplate = ZoneLayoutStore.GetLayout(_selectedScreen.DeviceName).Template;
+             LoadStepperValuesFromLayout();
+diff --git a/src/Widgets/ZoneOverlayWindow.cs b/src/Widgets/ZoneOverlayWindow.cs
+index b849611..7d324f0 100644
+--- a/src/Widgets/ZoneOverlayWindow.cs
++++ b/src/Widgets/ZoneOverlayWindow.cs
+@@ -30,6 +30,7 @@ namespace MotionDesk.Widgets
+ 
+         public ZoneOverlayWindow()
+         {
++            DoubleBuffered = true;
+             FormBorderStyle = FormBorderStyle.None;
+             StartPosition = FormStartPosition.Manual;
+             ShowInTaskbar = false;
+diff --git a/src/Widgets/wallpaper/index.html b/src/Widgets/wallpaper/index.html
+index 1145f16..4d347c3 100644
+--- a/src/Widgets/wallpaper/index.html
++++ b/src/Widgets/wallpaper/index.html
+@@ -10,7 +10,7 @@ html,body{margin:0;padding:0;width:100vw;height:100vh;overflow:hidden;background
+ .videoHidden{display:none!important}
+ #desk{position:fixed;inset:0;display:none;background-repeat:no-repeat;background-position:center}
+ #wxInfo{position:fixed;left:50%;top:34%;transform:translate(-50%,-50%);text-align:center;color:#fff;pointer-events:none;display:none;
+-  font-family:"Segoe UI Light","Segoe UI",system-ui,sans-serif;text-shadow:0 2px 22px rgba(0,0,0,.42),0 0 2px rgba(0,0,0,.25);white-space:nowrap;--s:1;opacity:0;transition:opacity .7s ease}
++  font-family:"Segoe UI Light","Segoe UI",system-ui,sans-serif;text-shadow:0 2px 22px rgba(0,0,0,.5),0 1px 3px rgba(0,0,0,.45);white-space:nowrap;--s:1;opacity:0;transition:opacity .7s ease}
+ #wxTime{font-size:calc(var(--s)*13vh);font-weight:200;line-height:1;letter-spacing:.01em;font-variant-numeric:tabular-nums}
+ #wxDate{font-size:calc(var(--s)*3.2vh);font-weight:300;letter-spacing:.05em;margin-top:calc(var(--s)*1.2vh);opacity:.95;text-transform:capitalize}
+ #wxTemp{font-size:calc(var(--s)*4.4vh);font-weight:300;margin-top:calc(var(--s)*1.8vh);min-height:1.25em;line-height:1.25}

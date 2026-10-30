@@ -1,0 +1,51 @@
+<Window x:Class="EnfiaPro.SettingsWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Ρυθμίσεις" Height="560" Width="780" MinWidth="640" MinHeight="460" WindowStartupLocation="CenterOwner"
+        Icon="Assets/app.png" FontFamily="Segoe UI" UseLayoutRounding="True" SnapsToDevicePixels="True" TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="ClearType" FontSize="{DynamicResource AppFontSize}" Background="{DynamicResource BgBrush}" Foreground="{DynamicResource FgBrush}">
+  <DockPanel Margin="12">
+    <StackPanel DockPanel.Dock="Bottom" Orientation="Horizontal" HorizontalAlignment="Right" Margin="0,10,0,0">
+      <Button Content="Αποθήκευση" Click="Save_Click" MinWidth="110"/><Button Content="Ακύρωση" Click="Cancel_Click" MinWidth="90" Background="#6B7785"/>
+    </StackPanel>
+    <TabControl>
+      <TabItem Header="Γενικά"><StackPanel Margin="16">
+        <TextBlock Text="Αρχική σελίδα κατά την εκκίνηση" Margin="0,0,0,4"/>
+        <ComboBox x:Name="CmbStart" Width="260" HorizontalAlignment="Left" DisplayMemberPath="Value" SelectedValuePath="Key"/>
+        <CheckBox x:Name="ChkConfirm" Content="Επιβεβαίωση πριν τη διαγραφή ακινήτου" Margin="0,14,0,0"/>
+        <CheckBox x:Name="ChkMenu" Margin="0,10,0,0"><TextBlock TextWrapping="Wrap" Text="Εμφάνιση γραμμής μενού (εναλλαγή οποτεδήποτε με Ctrl+M)"/></CheckBox>
+        <CheckBox x:Name="ChkAutoSaveFile" Margin="0,10,0,0"><TextBlock TextWrapping="Wrap" Text="Αυτόματη αποθήκευση στο ίδιο το αρχείο (.enfia) κάθε 2 λεπτά, όταν ο φάκελος έχει ήδη αποθηκευτεί"/></CheckBox>
+        <CheckBox x:Name="ChkAutoSave" Margin="0,10,0,0"><TextBlock TextWrapping="Wrap" Text="Αυτόματο αντίγραφο ασφαλείας κάθε 2 λεπτά (επαναφορά μετά από απρόσμενο κλείσιμο)"/></CheckBox>
+      </StackPanel></TabItem>
+      <TabItem Header="Εμφάνιση"><StackPanel Margin="16">
+        <TextBlock Text="Θέμα" Margin="0,0,0,4"/>
+        <ComboBox x:Name="CmbTheme" Width="260" HorizontalAlignment="Left" DisplayMemberPath="Value" SelectedValuePath="Key"/>
+        <TextBlock Text="Χρώμα έμφασης" Margin="0,14,0,4"/>
+        <ComboBox x:Name="CmbAccent" Width="260" HorizontalAlignment="Left" DisplayMemberPath="Value" SelectedValuePath="Key"/>
+        <TextBlock Text="Πυκνότητα (ύψος γραμμών και κουμπιών)" Margin="0,14,0,4"/>
+        <ComboBox x:Name="CmbDensity" Width="260" HorizontalAlignment="Left" DisplayMemberPath="Value" SelectedValuePath="Key"/>
+        <TextBlock Text="Μέγεθος γραμματοσειράς" Margin="0,14,0,4"/>
+        <StackPanel Orientation="Horizontal"><Slider x:Name="SldFont" Minimum="11" Maximum="20" Width="220" TickFrequency="1" IsSnapToTickEnabled="True"/>
+          <TextBlock Text="{Binding Value, ElementName=SldFont}" Margin="10,0,0,0"/></StackPanel>
+      </StackPanel></TabItem>
+      <TabItem Header="Φορολογία"><StackPanel Margin="16">
+        <TextBlock Text="Προεπιλεγμένο έτος φορολογίας" Margin="0,0,0,4"/><TextBox x:Name="TxtYear" Width="100" HorizontalAlignment="Left"/>
+        <TextBlock Text="Δεκαδικά ψηφία ποσών" Margin="0,14,0,4"/><ComboBox x:Name="CmbDec" Width="100" HorizontalAlignment="Left"/>
+        <CheckBox x:Name="ChkWarn" Content="Εμφάνιση προειδοποιήσεων (⚠) στα αποτελέσματα" Margin="0,14,0,0"/>
+      </StackPanel></TabItem>
+      <TabItem Header="Ενημέρωση"><StackPanel Margin="16">
+        <TextBlock Text="Τιμή ζώνης από τον χάρτη ΑΑΔΕ (όταν δεν υπάρχουν τοπικά αρχεία ζωνών)" Margin="0,14,0,4" TextWrapping="Wrap"/><ComboBox x:Name="CmbOnlineZones" Width="260" HorizontalAlignment="Left" DisplayMemberPath="Value" SelectedValuePath="Key"/>
+        <CheckBox x:Name="ChkAuto" Content="Αυτόματος έλεγχος ενημέρωσης κανόνων κατά την εκκίνηση"/>
+        <CheckBox x:Name="ChkLaws" Content="Έλεγχος τροποποιήσεων νομοθεσίας κατά την εκκίνηση (το πολύ μία φορά ανά 24 ώρες· χρειάζεται σύνδεση στο διαδίκτυο)" Margin="0,10,0,0"/>
+        <TextBlock Text="URL manifest ενημερώσεων  {version, url, sha256}" Margin="0,14,0,4"/><TextBox x:Name="TxtManifest"/>
+        <TextBlock Text="Δεν υπάρχει επίσημο API ΑΑΔΕ· το manifest πρέπει να το συντηρείτε εσείς μετά από έλεγχο ΦΕΚ." Margin="0,10,0,0" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"/>
+      </StackPanel></TabItem>
+      <TabItem Header="Δεδομένα"><StackPanel Margin="16">
+        <TextBlock Text="Φάκελος ζωνών (.geojson)" Margin="0,0,0,4"/>
+        <DockPanel><Button DockPanel.Dock="Right" Content="…" Click="BrowseZones"/><TextBox x:Name="TxtZones"/></DockPanel>
+        <TextBlock Text="Φάκελος ορίων διοικητικών υποδιαιρέσεων" Margin="0,12,0,4"/>
+        <DockPanel><Button DockPanel.Dock="Right" Content="…" Click="BrowseAdmin"/><TextBox x:Name="TxtAdmin"/></DockPanel>
+        <TextBlock Text="Αρχείο εμπορικών/αντικειμενικών αξιών (.csv)" Margin="0,12,0,4"/>
+        <DockPanel><Button DockPanel.Dock="Right" Content="…" Click="BrowseCsv"/><TextBox x:Name="TxtCsv"/></DockPanel>
+        <TextBlock Text="Κενό = προεπιλεγμένος φάκελος Data δίπλα στην εφαρμογή." Margin="0,10,0,0" Foreground="{DynamicResource MutedBrush}"/>
+      </StackPanel></TabItem>
+    </TabControl>
+  </DockPanel>
+</Window>

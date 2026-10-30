@@ -1,0 +1,20 @@
+{
+ "priceKeys": [
+  "price",
+  "timi_zonis",
+  "zone_price",
+  "tz",
+  "value",
+  "TIMH",
+  "TIMI_ZONIS"
+ ],
+ "unitKeys": [
+  "unit",
+  "dimotiki_enotita",
+  "DE_NAME",
+  "municipal_unit"
+ ],
+ "crsDefault": "WGS84",
+ "streetBufferMeters": 25,
+ "note": "Προσαρμόστε τα κλειδιά στο πραγματικό σχήμα των αρχείων που κατεβάζετε (ένα .geojson ανά νομό/δημοτική ενότητα). Αν οι συντεταγμένες είναι ΕΓΣΑ87 βάλτε crsDefault: EGSA87."
+}

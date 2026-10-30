@@ -1,0 +1,20 @@
+<Window x:Class="EnfiaPro.AboutWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="Πληροφορίες" Height="560" Width="760" WindowStartupLocation="CenterOwner"
+        Icon="Assets/app.png" FontFamily="Segoe UI" UseLayoutRounding="True" SnapsToDevicePixels="True" TextOptions.TextFormattingMode="Ideal" TextOptions.TextRenderingMode="ClearType" FontSize="{DynamicResource AppFontSize}" Background="{DynamicResource BgBrush}" Foreground="{DynamicResource FgBrush}">
+  <DockPanel Margin="12">
+    <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Margin="4,0,0,10">
+      <Image Source="Assets/app.png" Width="56" Height="56"/>
+      <StackPanel Margin="12,0,0,0" VerticalAlignment="Center">
+        <TextBlock Text="ΕΝΦΙΑ Pro" FontSize="22" FontWeight="Bold"/>
+        <TextBlock x:Name="TxtVer" Foreground="{DynamicResource MutedBrush}"/>
+      </StackPanel>
+    </StackPanel>
+    <Button DockPanel.Dock="Bottom" Content="Κλείσιμο" Click="Close_Click" HorizontalAlignment="Right" Width="100" Margin="0,10,0,0"/>
+    <TabControl>
+      <TabItem Header="Ιστορικό έκδοσης"><TextBox x:Name="TxtHistory" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" BorderThickness="0" Margin="8"/></TabItem>
+      <TabItem Header="Οδηγίες χρήσης"><TextBox x:Name="TxtInstr" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" BorderThickness="0" Margin="8"/></TabItem>
+      <TabItem Header="Βοήθεια"><TextBox x:Name="TxtHelp" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" BorderThickness="0" Margin="8"/></TabItem>
+      <TabItem Header="Άδεια χρήσης"><TextBox x:Name="TxtLicense" IsReadOnly="True" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto" BorderThickness="0" Margin="8"/></TabItem>
+    </TabControl>
+  </DockPanel>
+</Window>

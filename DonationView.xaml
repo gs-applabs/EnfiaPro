@@ -1,0 +1,27 @@
+<UserControl x:Class="EnfiaPro.DonationView" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="10">
+    <TextBlock TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}" Margin="0,0,0,8" Text="Φόρος δωρεάς και γονικής παροχής (ΚΦΠ ν.5219/2025, άρθρα 88–98). Ενδεικτικός υπολογισμός· δεν αντικαθιστά τον συμβολαιογράφο/λογιστή."/>
+    <StackPanel Orientation="Horizontal" Margin="0,2"><TextBlock Text="Ημερομηνία δωρεάς:" Width="390" TextWrapping="Wrap"/><DatePicker x:Name="Dt" Width="150" SelectedDateChanged="CatChanged"/></StackPanel>
+    <StackPanel Orientation="Horizontal" Margin="0,2"><TextBlock Text="Σχέση δωρεοδόχου με τον δωρητή:" Width="390" TextWrapping="Wrap"/><ComboBox x:Name="Rel" Width="420" DisplayMemberPath="Value" SelectedValuePath="Key"/></StackPanel>
+    <TextBlock x:Name="CatInfo" Margin="300,0,0,4" Foreground="{DynamicResource MutedBrush}"/>
+    <StackPanel Orientation="Horizontal" Margin="0,2"><TextBlock Text="Είδος περιουσίας:" Width="390" TextWrapping="Wrap"/>
+      <ComboBox x:Name="Kind" Width="420" SelectedIndex="0"><ComboBoxItem Content="Ακίνητο" Tag="RealEstate"/><ComboBoxItem Content="Λοιπά περιουσιακά στοιχεία" Tag="OtherAssets"/><ComboBoxItem Content="Χρήματα μέσω τραπεζικού συστήματος" Tag="MoneyViaBank"/><ComboBoxItem Content="Χρήματα (μετρητά/άλλως)" Tag="MoneyOther"/></ComboBox></StackPanel>
+    <StackPanel Orientation="Horizontal" Margin="0,2"><TextBlock Text="Αξία δωρεάς € (αντικειμενική / εμπορική):" Width="390" TextWrapping="Wrap"/><TextBox x:Name="Val" Width="140"/></StackPanel>
+    <StackPanel Orientation="Horizontal" Margin="0,2"><TextBlock Text="Προγενέστερες δωρεές € (ίδιος δωρητής→δωρεοδόχος):" Width="390" TextWrapping="Wrap"/><TextBox x:Name="Prior" Width="140" Text="0"/></StackPanel>
+    <CheckBox x:Name="Par" Content="Γονική παροχή (από γονέα προς τέκνο, άρθρο 1509 ΑΚ)" Margin="0,8,0,2"/>
+    <CheckBox x:Name="ParDec" Content="Ο άλλος γονέας έχει αποβιώσει (όριο μειωμένου φόρου 130.000 € αντί 90.000 €, 2003–2008)" Margin="22,0,0,2" IsEnabled="{Binding IsChecked, ElementName=Par}"/>
+    <CheckBox x:Name="FhOn" Content="Ειδική απαλλαγή πρώτης κατοικίας / οικοπέδου με γονική παροχή (άρθρο 96)" Margin="0,10,0,2"/>
+    <StackPanel Margin="22,0,0,0" IsEnabled="{Binding IsChecked, ElementName=FhOn}">
+      <StackPanel Orientation="Horizontal" Margin="0,2"><CheckBox x:Name="FhMarried" Content="Έγγαμος / σύμφωνο / χήρος / διαζευγμένος ή άγαμος γονέας με επιμέλεια" VerticalAlignment="Center"/></StackPanel>
+      <StackPanel Orientation="Horizontal" Margin="0,2"><TextBlock Text="Τέκνα:" Width="60"/><TextBox x:Name="FhKids" Width="50" Text="0"/><CheckBox x:Name="FhPlot" Content="Οικόπεδο (όχι κατοικία)" Margin="16,0,0,0" VerticalAlignment="Center"/></StackPanel>
+    </StackPanel>
+    <CheckBox x:Name="AgOn" Content="Γεωργική / κτηνοτροφική έκταση (δωρεές 1979–22.4.2010: αφορολόγητο έκτασης – ν.814/1978 άρθρο 40 παρ.4)" Margin="0,10,0,2" ToolTip="Ανάλογη εφαρμογή των γεωργικών αφορολογήτων στις δωρεές/γονικές παροχές. Από 23.4.2010 καταργήθηκαν."/>
+    <StackPanel Margin="22,0,0,0" IsEnabled="{Binding IsChecked, ElementName=AgOn}">
+      <StackPanel Orientation="Horizontal" Margin="0,2"><TextBlock Text="Αξία έκτασης € (με εγκαταστάσεις):" Width="300" TextWrapping="Wrap"/><TextBox x:Name="AgVal" Width="110"/><TextBlock Text="Στρέμματα:" Margin="16,0,6,0" VerticalAlignment="Center"/><TextBox x:Name="AgStr" Width="70"/></StackPanel>
+      <StackPanel Orientation="Horizontal" Margin="0,2"><CheckBox x:Name="AgFarmer" Content="Ο δωρεοδόχος είναι αγρότης (κύριο επάγγελμα)" VerticalAlignment="Center"/><CheckBox x:Name="AgYoung" Content="Νέος αγρότης (ν.2520/1997)" Margin="16,0,0,0" VerticalAlignment="Center"/></StackPanel>
+      <StackPanel Orientation="Horizontal" Margin="0,2"><TextBlock Text="Προηγούμενο αφορολόγητο έκτασης € / στρέμματα (ίδιος δωρητής→δωρεοδόχος):" Width="480" TextWrapping="Wrap"/><TextBox x:Name="AgPrior" Width="90" Text="0"/><TextBox x:Name="AgPriorStr" Width="60" Text="0" Margin="6,0,0,0"/></StackPanel>
+    </StackPanel>
+    <Button Content="Υπολογισμός" Click="Calc" Margin="0,8" Padding="8,2" HorizontalAlignment="Left"/>
+    <TextBox x:Name="Out" Height="190" IsReadOnly="True" FontFamily="Consolas" TextWrapping="Wrap" VerticalScrollBarVisibility="Auto"/>
+  </StackPanel></ScrollViewer>
+</UserControl>

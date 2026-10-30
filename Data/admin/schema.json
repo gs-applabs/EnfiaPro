@@ -1,0 +1,14 @@
+{
+ "levelKeys": [
+  "level",
+  "epipedo"
+ ],
+ "nameKeys": [
+  "name_el",
+  "name",
+  "onoma",
+  "NAME_GR"
+ ],
+ "crsDefault": "WGS84",
+ "note": "Ένα .geojson με πολύγωνα· κάθε feature έχει level (REGION/COUNTY/MUNICIPALITY/MUNICIPAL_UNIT/COMMUNITY) και όνομα."
+}

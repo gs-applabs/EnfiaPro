@@ -1,0 +1,55 @@
+using System.Windows;
+using System.Windows.Controls;
+namespace EnfiaPro;
+
+/// Βοηθητικά UI: δευτερεύον κείμενο (περιγραφές) με συμπαγές χρώμα του θέματος αντί για Opacity.
+/// Το Opacity < 1 αναγκάζει απόδοση σε ενδιάμεση επιφάνεια χωρίς ClearType → θολά γράμματα στο φωτεινό θέμα.
+public static class Ui
+{
+    /// Προσβασιμότητα: κουμπιά/πεδία με μόνο εικονίδιο παίρνουν όνομα για αναγνώστες οθόνης από το tooltip (π.χ. «💾» → «Αποθήκευση (Ctrl+S)»).
+    public static void NameControls(System.Windows.DependencyObject root)
+    {
+        int n = System.Windows.Media.VisualTreeHelper.GetChildrenCount(root);
+        for (int i = 0; i < n; i++)
+        {
+            var c = System.Windows.Media.VisualTreeHelper.GetChild(root, i);
+            if (c is System.Windows.FrameworkElement fe && fe.ToolTip is string tip && tip != "" && string.IsNullOrEmpty(System.Windows.Automation.AutomationProperties.GetName(fe)))
+                System.Windows.Automation.AutomationProperties.SetName(fe, tip);
+            NameControls(c);
+        }
+    }
+
+    /// Enter σε πεδίο κειμένου εκτελεί τον υπολογισμό (εκτός από κελιά πίνακα, όπου το Enter ολοκληρώνει την επεξεργασία).
+    public static void EnterToCalc(UIElement view, Action calc)
+        => view.PreviewKeyDown += (_, e) =>
+        {
+            if (e.Key != System.Windows.Input.Key.Enter || System.Windows.Input.Keyboard.FocusedElement is not TextBox tb || tb.AcceptsReturn || tb.IsReadOnly) return;
+            for (DependencyObject? d = tb; d != null; d = System.Windows.Media.VisualTreeHelper.GetParent(d)) if (d is DataGrid) return;
+            calc(); e.Handled = true;
+        };
+    public static TextBlock Muted(TextBlock t) { t.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush"); return t; }
+
+    /// Κουμπιά «Αντιγραφή / Αποθήκευση .txt / Εκτύπωση» πάνω από ένα πλαίσιο αποτελέσματος (κληρονομιά, δωρεά, ΦΜΑ).
+    public static void AddResultButtons(TextBox output, string fileBase)
+    {
+        var bar = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 6, 0, 6) };
+        Button B(string text, string tip, Action a) { var b = new Button { Content = text, ToolTip = tip, Margin = new Thickness(0, 0, 8, 0) }; b.Click += (_, _) => { if (string.IsNullOrWhiteSpace(output.Text)) { Dlg.Show("Δεν υπάρχει αποτέλεσμα. Πατήστε πρώτα «Υπολογισμός».", "ΕΝΦΙΑ Pro"); return; } a(); }; return b; }
+        bar.Children.Add(B("📋 Αντιγραφή", "Αντιγραφή του αποτελέσματος στο πρόχειρο", () => Clipboard.SetText(output.Text)));
+        bar.Children.Add(B("💾 Αποθήκευση .txt", "Αποθήκευση του αποτελέσματος σε αρχείο κειμένου", () =>
+        {
+            var d = new Microsoft.Win32.SaveFileDialog { Filter = "Κείμενο (*.txt)|*.txt", FileName = $"{fileBase}_{DateTime.Now:yyyyMMdd}.txt" };
+            if (d.ShowDialog() == true) System.IO.File.WriteAllText(d.FileName, output.Text, System.Text.Encoding.UTF8);
+        }));
+        bar.Children.Add(B("🖨 Εκτύπωση", "Εκτύπωση του αποτελέσματος", () =>
+        {
+            var pd = new System.Windows.Controls.PrintDialog(); if (pd.ShowDialog() != true) return;
+            var doc = new System.Windows.Documents.FlowDocument(new System.Windows.Documents.Paragraph(new System.Windows.Documents.Run(output.Text))) { FontFamily = new System.Windows.Media.FontFamily("Consolas"), FontSize = 11, PagePadding = new Thickness(50), ColumnWidth = double.MaxValue, PageWidth = pd.PrintableAreaWidth, PageHeight = pd.PrintableAreaHeight };
+            pd.PrintDocument(((System.Windows.Documents.IDocumentPaginatorSource)doc).DocumentPaginator, fileBase);
+        }));
+        switch (output.Parent)
+        {
+            case DockPanel dp: DockPanel.SetDock(bar, DockPanel.GetDock(output)); dp.Children.Insert(dp.Children.IndexOf(output) + 1, bar); break;
+            case Panel p: p.Children.Insert(p.Children.IndexOf(output), bar); break;
+        }
+    }
+}

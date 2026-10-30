@@ -1,0 +1,141 @@
+using System.Globalization;
+using System.IO;
+using System.Text.Json;
+namespace EnfiaPro.Services;
+
+public record ZoneHit(double Price, string Kind, string Unit, string File, bool OutOfZoneFallback, string Note);
+
+public class ZoneService
+{
+    class Feat
+    {
+        public double MinX, MinY, MaxX, MaxY, Price; public string Unit = "";
+        public List<List<(double X, double Y)[]>> Polys = new();   // πολύγωνο = [εξωτ. δακτύλιος, οπές...]
+        public List<(double X, double Y)[]> Lines = new();
+    }
+    readonly string folder; readonly Dictionary<string, List<Feat>> cache = new();
+    /// Φάκελος χρήστη (εγγράψιμος) με τις ζώνες που έχει εισαγάγει ο ίδιος (lazy cache)· διαβάζεται μαζί με τον φάκελο της εφαρμογής.
+    public static string? UserFolderOverride;   // για δοκιμές
+    public static string UserFolder => UserFolderOverride ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "EnfiaPro", "zones");
+    public static string LocalFile => Path.Combine(UserFolder, "local_zones.geojson");
+    string[] priceKeys = { "price", "timi_zonis", "zone_price", "tz", "value" };
+    string[] unitKeys = { "unit", "dimotiki_enotita", "municipal_unit" };
+    double buffer = 25; bool defaultEgsa = false;
+
+    public ZoneService(string zonesFolder)
+    {
+        folder = zonesFolder;
+        var sp = Path.Combine(folder, "schema.json");
+        if (File.Exists(sp))
+        {
+            var r = JsonDocument.Parse(File.ReadAllText(sp)).RootElement;
+            if (r.TryGetProperty("priceKeys", out var pk)) priceKeys = pk.EnumerateArray().Select(x => x.GetString()!).ToArray();
+            if (r.TryGetProperty("unitKeys", out var uk)) unitKeys = uk.EnumerateArray().Select(x => x.GetString()!).ToArray();
+            if (r.TryGetProperty("streetBufferMeters", out var b)) buffer = b.GetDouble();
+            if (r.TryGetProperty("crsDefault", out var c)) defaultEgsa = (c.GetString() ?? "").Contains("EGSA", StringComparison.OrdinalIgnoreCase);
+        }
+    }
+
+    public IEnumerable<string> Files =>
+        (Directory.Exists(folder) ? Directory.GetFiles(folder, "*.geojson") : Array.Empty<string>())
+        .Concat(Directory.Exists(UserFolder) ? Directory.GetFiles(UserFolder, "*.geojson") : Array.Empty<string>());
+
+    /// Αποθηκεύει μια ζώνη που έδωσε ο χρήστης (από το ValueMaps/πιστοποιητικό ΑΑΔΕ) ώστε την επόμενη φορά η αναζήτηση να γίνεται άμεσα και εκτός σύνδεσης.
+    /// Το πολύγωνο δίνεται σε ΕΓΣΑ87 και αποθηκεύεται σε WGS84 (πρότυπο GeoJSON).
+    public static void SaveLocalZone(IEnumerable<(double X, double Y)> egsaRing, double price, string unit)
+    {
+        Directory.CreateDirectory(UserFolder);
+        var ring = egsaRing.Select(p => Geo.Egsa87ToWgs84(p.X, p.Y)).ToList(); if (ring.Count > 0 && ring[0] != ring[^1]) ring.Add(ring[0]);
+        var feature = new Dictionary<string, object>
+        {
+            ["type"] = "Feature",
+            ["properties"] = new Dictionary<string, object> { ["price"] = price, ["unit"] = unit, ["source"] = "Εισαγωγή χρήστη " + DateTime.Now.ToString("yyyy-MM-dd") },
+            ["geometry"] = new Dictionary<string, object> { ["type"] = "Polygon", ["coordinates"] = new[] { ring.Select(p => new[] { Math.Round(p.Lon, 7), Math.Round(p.Lat, 7) }).ToArray() } }
+        };
+        var list = new List<object>();
+        if (File.Exists(LocalFile))
+            try { using var d = JsonDocument.Parse(File.ReadAllText(LocalFile)); foreach (var f in d.RootElement.GetProperty("features").EnumerateArray()) list.Add(JsonSerializer.Deserialize<object>(f.GetRawText())!); } catch { }
+        list.Add(feature);
+        File.WriteAllText(LocalFile, JsonSerializer.Serialize(new Dictionary<string, object> { ["type"] = "FeatureCollection", ["features"] = list }));
+    }
+
+    /// Αναζήτηση τιμής ζώνης για σημείο ΕΓΣΑ87. fileHint: π.χ. όνομα νομού/δημοτικής ενότητας για περιορισμό φόρτωσης.
+    public ZoneHit? LookupEgsa87(double x, double y, string? fileHint = null)
+    { var (lon, lat) = Geo.Egsa87ToWgs84(x, y); return Lookup(lon, lat, fileHint); }
+
+    public ZoneHit? Lookup(double lon, double lat, string? fileHint = null)
+    {
+        var files = Files.Where(f => string.IsNullOrWhiteSpace(fileHint) ||
+            Path.GetFileNameWithoutExtension(f).Contains(fileHint, StringComparison.OrdinalIgnoreCase)).ToList();
+        ZoneHit? poly = null, street = null; double bestD = double.MaxValue;
+        foreach (var f in files)
+        {
+            foreach (var ft in Load(f))
+            {
+                if (lon < ft.MinX - 0.001 || lon > ft.MaxX + 0.001 || lat < ft.MinY - 0.001 || lat > ft.MaxY + 0.001) continue;
+                foreach (var pg in ft.Polys)
+                    if (Inside(pg[0], lon, lat) && !pg.Skip(1).Any(h => Inside(h, lon, lat)))
+                        poly = new ZoneHit(ft.Price, "Ζώνη περιοχής", ft.Unit, Path.GetFileName(f), false, "");
+                foreach (var ln in ft.Lines)
+                    for (int i = 0; i + 1 < ln.Length; i++)
+                    { var d = Geo.DistMeters(lon, lat, ln[i], ln[i + 1]); if (d <= buffer && d < bestD) { bestD = d; street = new ZoneHit(ft.Price, "Ζώνη οδού", ft.Unit, Path.GetFileName(f), false, $"απόσταση {d:F0} μ."); } }
+            }
+        }
+        if (street != null) return street;      // η ζώνη οδού υπερισχύει όταν το ακίνητο εφάπτεται
+        if (poly != null) return poly;
+        // εκτός ζώνης: χαμηλότερη τιμή της δημοτικής ενότητας (αρχείου)
+        var all = files.SelectMany(f => Load(f).Select(ft => (f, ft))).Where(t => t.ft.Price > 0).ToList();
+        if (all.Count == 0) return null;
+        var min = all.OrderBy(t => t.ft.Price).First();
+        return new ZoneHit(min.ft.Price, "Εκτός ζώνης", min.ft.Unit, Path.GetFileName(min.f), true,
+            "Χαμηλότερη τιμή αρχείου – ελέγξτε ότι το αρχείο αντιστοιχεί στη σωστή δημοτική ενότητα.");
+    }
+
+    static bool Inside((double X, double Y)[] r, double x, double y)
+    {
+        bool c = false;
+        for (int i = 0, j = r.Length - 1; i < r.Length; j = i++)
+            if ((r[i].Y > y) != (r[j].Y > y) && x < (r[j].X - r[i].X) * (y - r[i].Y) / (r[j].Y - r[i].Y) + r[i].X) c = !c;
+        return c;
+    }
+
+    List<Feat> Load(string file)
+    {
+        if (cache.TryGetValue(file, out var c)) return c;
+        var list = new List<Feat>();
+        using var doc = JsonDocument.Parse(File.ReadAllText(file));
+        bool egsa = defaultEgsa; var root = doc.RootElement;
+        if (root.TryGetProperty("crs", out var crs) && crs.ToString().Contains("2100")) egsa = true;
+        foreach (var f in root.GetProperty("features").EnumerateArray())
+        {
+            var ft = new Feat(); var pr = f.GetProperty("properties");
+            foreach (var k in priceKeys) if (Find(pr, k) is JsonElement v) { ft.Price = ParseNum(v); break; }
+            foreach (var k in unitKeys) if (Find(pr, k) is JsonElement u) { ft.Unit = u.ToString(); break; }
+            var g = f.GetProperty("geometry"); var coords = g.GetProperty("coordinates");
+            switch (g.GetProperty("type").GetString())
+            {
+                case "Polygon": ft.Polys.Add(Rings(coords, egsa)); break;
+                case "MultiPolygon": foreach (var p in coords.EnumerateArray()) ft.Polys.Add(Rings(p, egsa)); break;
+                case "LineString": ft.Lines.Add(Pts(coords, egsa)); break;
+                case "MultiLineString": foreach (var l in coords.EnumerateArray()) ft.Lines.Add(Pts(l, egsa)); break;
+                default: continue;
+            }
+            var pts = ft.Polys.SelectMany(p => p[0]).Concat(ft.Lines.SelectMany(l => l)).ToList();
+            if (pts.Count == 0) continue;
+            ft.MinX = pts.Min(p => p.X); ft.MaxX = pts.Max(p => p.X); ft.MinY = pts.Min(p => p.Y); ft.MaxY = pts.Max(p => p.Y);
+            list.Add(ft);
+        }
+        return cache[file] = list;
+    }
+    static JsonElement? Find(JsonElement o, string key)
+    { foreach (var p in o.EnumerateObject()) if (p.Name.Equals(key, StringComparison.OrdinalIgnoreCase)) return p.Value; return null; }
+    static double ParseNum(JsonElement v)
+    {
+        if (v.ValueKind == JsonValueKind.Number) return v.GetDouble();
+        var s = v.ToString().Replace(".", "").Replace(',', '.');
+        return double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) ? d : 0;
+    }
+    static (double, double)[] Pts(JsonElement a, bool egsa) => a.EnumerateArray().Select(p =>
+    { double x = p[0].GetDouble(), y = p[1].GetDouble(); return egsa ? Geo.Egsa87ToWgs84(x, y) : (x, y); }).ToArray();
+    static List<(double X, double Y)[]> Rings(JsonElement a, bool egsa) => a.EnumerateArray().Select(r => Pts(r, egsa)).ToList();
+}

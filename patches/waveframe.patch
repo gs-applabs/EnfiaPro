@@ -1,0 +1,72 @@
+diff --git a/main.js b/main.js
+index cdfb611..175dd2d 100644
+--- a/main.js
++++ b/main.js
+@@ -188,6 +188,17 @@ function createWindow() {
+   });
+ 
+   mainWin = win;
++  // Hardening + stability: the app only ever shows its own local pages.
++  win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
++  win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('file:')) e.preventDefault(); });
++  // Only the microphone input (getUserMedia) is a legitimate permission here; everything else is denied.
++  win.webContents.session.setPermissionRequestHandler((_wc, permission, cb) => cb(permission === 'media'));
++  // A crashed/killed renderer (GPU driver reset, out of memory on low-RAM PCs) used to leave a blank window until restart.
++  win.webContents.on('render-process-gone', (_e, details) => {
++    if (details.reason === 'clean-exit' || win.isDestroyed()) return;
++    try { win.reload(); } catch (_) { /* window is closing */ }
++  });
++  win.on('unresponsive', () => { /* keep the window: the audio engine may just be busy decoding a large file */ });
+   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+   win.on('closed', () => { if (mainWin === win) mainWin = null; });
+   updateJumpList();
+diff --git a/renderer/app.js b/renderer/app.js
+index a7fa86a..1ab5578 100644
+--- a/renderer/app.js
++++ b/renderer/app.js
+@@ -1103,7 +1103,9 @@ async function analyzeLoudness(item) {
+   if (typeof item.normGain === 'number') return item.normGain;
+   try {
+     const arrayBuf = item.file ? await item.file.arrayBuffer() : await (await fetch(item.url)).arrayBuffer();
+-    const analysisCtx = new (window.AudioContext || window.webkitAudioContext)();
++    // OfflineAudioContext: no audio device / audio thread, and (unlike AudioContext) it never counts against Chromium's
++    // limit of live contexts, so loudness analysis of many tracks cannot silently start failing.
++    const analysisCtx = new OfflineAudioContext(1, 1, 44100);
+     const buffer = await analysisCtx.decodeAudioData(arrayBuf);
+     item.normGain = computeLoudnessGain(buffer);
+   } catch {
+@@ -1438,6 +1440,8 @@ window.waveframe.onExportProgress((pct) => {
+ 
+ async function exportOneTrack(item, q, format) {
+   const arrayBuf = item.file ? await item.file.arrayBuffer() : await (await fetch(item.url)).arrayBuffer();
++  // Same sample-rate behaviour as before (device rate), but the context is now CLOSED: it used to leak one live
++  // AudioContext per exported track, and Chromium refuses to create new ones after a few.
+   const decodeCtx = new (window.AudioContext || window.webkitAudioContext)();
+   let decoded;
+   try {
+@@ -1446,6 +1450,8 @@ async function exportOneTrack(item, q, format) {
+     const decodeErr = new Error('decode-failed');
+     decodeErr.code = 'decode-failed';
+     throw decodeErr;
++  } finally {
++    decodeCtx.close().catch(() => {});
+   }
+   const rendered = await engine.renderOffline(decoded);
+   const wavBuffer = encodeWavBuffer(rendered);
+@@ -1810,9 +1816,13 @@ hueSlider.addEventListener('input', () => {
+   localStorage.setItem('waveframe.hueValue', hueSlider.value);
+   if (hueMode === 'manual') bgCanvasEl.style.filter = `hue-rotate(${hueSlider.value}deg)`;
+ });
+-function tickAutoHue() {
+-  if (hueMode === 'auto') {
+-    autoHue = (autoHue + 0.06) % 360;
++// Re-filtering a full-window canvas is GPU work on every change: update at ~15 fps (same visible speed: bigger step) and
++// not at all while the window is hidden/minimized.
++let lastHueTick = 0;
++function tickAutoHue(now) {
++  if (hueMode === 'auto' && !document.hidden && now - lastHueTick >= 66) {
++    autoHue = (autoHue + 0.06 * ((now - lastHueTick) / 16.7)) % 360;
++    lastHueTick = now;
+     bgCanvasEl.style.filter = `hue-rotate(${autoHue}deg)`;
+   }
+   requestAnimationFrame(tickAutoHue);

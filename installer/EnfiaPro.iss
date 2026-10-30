@@ -1,0 +1,190 @@
+﻿; Inno Setup 6.5+ (https://jrsoftware.org/isinfo.php)
+; Ο installer είναι ΕΞ ΟΛΟΚΛΗΡΟΥ στα ελληνικά (Greek.isl δίπλα σε αυτό το αρχείο).
+; Εγκαθιστά την εφαρμογή και ΚΑΤΕΒΑΖΕΙ/ΕΓΚΑΘΙΣΤΑ αυτόματα το Microsoft .NET 10 Desktop Runtime όταν:
+;   • δεν υπάρχει καμία έκδοση 10.x στο σύστημα, ή
+;   • υπάρχει νεότερη έκδοση 10.x από την εγκατεστημένη (ενημέρωση).
+; Αν δεν υπάρχει σύνδεση στο διαδίκτυο και το .NET 10 υπάρχει ήδη, η εγκατάσταση συνεχίζεται κανονικά.
+#define AppName "ΕΝΦΙΑ Pro"
+#define AppExe "EnfiaPro.exe"
+#ifndef AppVersion
+  #define AppVersion "2.9.9"
+#endif
+; Η εφαρμογή απαιτεί ΑΠΟΚΛΕΙΣΤΙΚΑ .NET 10 (net10.0-windows).
+#define RuntimeMajor "10"
+#define RuntimeUrl "https://aka.ms/dotnet/" + RuntimeMajor + ".0/windowsdesktop-runtime-win-x64.exe"
+#define LatestUrl "https://builds.dotnet.microsoft.com/dotnet/WindowsDesktop/" + RuntimeMajor + ".0/latest.version"
+
+[Setup]
+AppId={{B6E2C1D4-5A7F-4C3E-9D21-7E4A8F0C1B35}
+AppName={#AppName}
+AppVersion={#AppVersion}
+AppPublisher=ΕΝΦΙΑ Pro
+VersionInfoVersion={#AppVersion}
+DefaultDirName={autopf}\EnfiaPro
+DefaultGroupName={#AppName}
+OutputBaseFilename=EnfiaPro-Setup-{#AppVersion}
+OutputDir=output
+Compression=lzma2
+SolidCompression=yes
+PrivilegesRequired=admin
+ArchitecturesAllowed=x64compatible
+ArchitecturesInstallIn64BitMode=x64compatible
+SetupIconFile=..\Assets\app.ico
+UninstallDisplayIcon={app}\{#AppExe}
+WizardStyle=modern
+LicenseFile=..\Data\docs\license.txt
+ShowLanguageDialog=no
+LanguageDetectionMethod=none
+
+[Languages]
+Name: "greek"; MessagesFile: "Greek.isl"
+
+[Tasks]
+Name: "desktopicon"; Description: "Δημιουργία συντόμευσης στην &επιφάνεια εργασίας"; Flags: unchecked
+
+[Files]
+Source: "..\publish\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
+
+[Icons]
+Name: "{group}\{#AppName}"; Filename: "{app}\{#AppExe}"
+Name: "{group}\Απεγκατάσταση του {#AppName}"; Filename: "{uninstallexe}"
+Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
+
+[Run]
+Filename: "{app}\{#AppExe}"; Description: "Εκκίνηση του {#AppName}"; Flags: nowait postinstall skipifsilent
+
+[Code]
+const
+  RuntimeKey = 'SOFTWARE\dotnet\Setup\InstalledVersions\x64\sharedfx\Microsoft.WindowsDesktop.App';
+  RuntimeFile = 'dotnet-windowsdesktop-runtime.exe';
+
+var
+  Checked: Boolean;            // έχει γίνει ο έλεγχος .NET
+  RuntimeNeeded: Boolean;      // απαιτείται εγκατάσταση/ενημέρωση
+  InstalledVer: String;        // μεγαλύτερη εγκατεστημένη 10.x ('' αν δεν υπάρχει)
+  LatestVer: String;           // τελευταία διαθέσιμη 10.x ('' αν δεν βρέθηκε/χωρίς δίκτυο)
+  RuntimeInfo: String;         // κείμενο για τη σελίδα «Έτοιμο για εγκατάσταση»
+
+// Σύγκριση εκδόσεων της μορφής 10.0.12: <0 αν A<B, 0 αν ίσες, >0 αν A>B
+function CompareVer(const A, B: String): Integer;
+var
+  SA, SB: String;
+  PA, PB, VA, VB: Integer;
+begin
+  Result := 0;
+  SA := A; SB := B;
+  while (Result = 0) and ((SA <> '') or (SB <> '')) do
+  begin
+    PA := Pos('.', SA); if PA = 0 then PA := Length(SA) + 1;
+    PB := Pos('.', SB); if PB = 0 then PB := Length(SB) + 1;
+    VA := StrToIntDef(Copy(SA, 1, PA - 1), 0);
+    VB := StrToIntDef(Copy(SB, 1, PB - 1), 0);
+    if VA < VB then Result := -1 else if VA > VB then Result := 1;
+    Delete(SA, 1, PA); Delete(SB, 1, PB);
+  end;
+end;
+
+// Μεγαλύτερη εγκατεστημένη έκδοση Desktop Runtime με major = 10 (αγνοεί preview)
+function HighestInstalled: String;
+var
+  Names: TArrayOfString;
+  I, P: Integer;
+  S: String;
+begin
+  Result := '';
+  if RegGetValueNames(HKLM, RuntimeKey, Names) then
+    for I := 0 to GetArrayLength(Names) - 1 do
+    begin
+      S := Names[I];
+      P := Pos('.', S);
+      if (P > 1) and (Pos('-', S) = 0) and (StrToIntDef(Copy(S, 1, P - 1), 0) = {#RuntimeMajor}) then
+        if (Result = '') or (CompareVer(S, Result) > 0) then Result := S;
+    end;
+end;
+
+// Τελευταία διαθέσιμη έκδοση 10.x από τη Microsoft (κενό αν αποτύχει)
+function FetchLatest: String;
+var
+  Content: AnsiString;
+begin
+  Result := '';
+  try
+    DownloadTemporaryFile('{#LatestUrl}', 'dotnet-latest.version', '', nil);
+    if LoadStringFromFile(ExpandConstant('{tmp}\dotnet-latest.version'), Content) then
+      Result := Trim(String(Content));
+    if (Result <> '') and (StrToIntDef(Copy(Result, 1, Pos('.', Result) - 1), 0) <> {#RuntimeMajor}) then Result := '';
+  except
+    Result := '';
+  end;
+end;
+
+procedure CheckRuntime;
+begin
+  if Checked then Exit;
+  Checked := True;
+  InstalledVer := HighestInstalled;
+  LatestVer := FetchLatest;
+  if InstalledVer = '' then
+  begin
+    RuntimeNeeded := True;
+    if LatestVer <> '' then RuntimeInfo := 'Θα γίνει λήψη και εγκατάσταση του Microsoft .NET Desktop Runtime ' + LatestVer + ' (δεν βρέθηκε .NET {#RuntimeMajor}).'
+    else RuntimeInfo := 'Θα γίνει λήψη και εγκατάσταση του Microsoft .NET Desktop Runtime {#RuntimeMajor} (δεν βρέθηκε στο σύστημα).';
+  end
+  else if (LatestVer <> '') and (CompareVer(InstalledVer, LatestVer) < 0) then
+  begin
+    RuntimeNeeded := True;
+    RuntimeInfo := 'Θα γίνει ενημέρωση του Microsoft .NET Desktop Runtime από την έκδοση ' + InstalledVer + ' στη ' + LatestVer + '.';
+  end
+  else
+  begin
+    RuntimeNeeded := False;
+    if LatestVer <> '' then RuntimeInfo := 'Το Microsoft .NET Desktop Runtime ' + InstalledVer + ' είναι ήδη ενημερωμένο.'
+    else RuntimeInfo := 'Βρέθηκε το Microsoft .NET Desktop Runtime ' + InstalledVer + ' (δεν ήταν δυνατός ο έλεγχος για νεότερη έκδοση – δεν υπάρχει σύνδεση στο διαδίκτυο).';
+  end;
+end;
+
+function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoTypeInfo, MemoComponentsInfo, MemoGroupInfo, MemoTasksInfo: String): String;
+begin
+  CheckRuntime;
+  Result := MemoDirInfo + NewLine + NewLine;
+  if MemoGroupInfo <> '' then Result := Result + MemoGroupInfo + NewLine + NewLine;
+  if MemoTasksInfo <> '' then Result := Result + MemoTasksInfo + NewLine + NewLine;
+  Result := Result + 'Προαπαιτούμενα:' + NewLine + Space + RuntimeInfo;
+end;
+
+function OnDownloadProgress(const Url, FileName: String; const Progress, ProgressMax: Int64): Boolean;
+begin
+  if ProgressMax > 0 then
+  begin
+    WizardForm.StatusLabel.Caption := 'Λήψη Microsoft .NET Desktop Runtime… ' + IntToStr(Progress * 100 div ProgressMax) + '%';
+    WizardForm.ProgressGauge.Max := 100;
+    WizardForm.ProgressGauge.Position := Progress * 100 div ProgressMax;
+  end;
+  Result := True;
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+var
+  ResultCode: Integer;
+begin
+  Result := '';
+  CheckRuntime;
+  if not RuntimeNeeded then Exit;
+  try
+    WizardForm.StatusLabel.Caption := 'Λήψη Microsoft .NET Desktop Runtime…';
+    DownloadTemporaryFile('{#RuntimeUrl}', RuntimeFile, '', @OnDownloadProgress);
+  except
+    // Αν υπάρχει ήδη εγκατεστημένο .NET 10 (απλώς παλαιότερο), συνεχίζουμε· αλλιώς η εγκατάσταση δεν μπορεί να προχωρήσει.
+    if InstalledVer <> '' then Exit;
+    Result := 'Δεν ήταν δυνατή η λήψη του Microsoft .NET Desktop Runtime {#RuntimeMajor}.' + #13#10 +
+      'Ελέγξτε τη σύνδεσή σας στο διαδίκτυο ή εγκαταστήστε το χειροκίνητα από https://dotnet.microsoft.com/download/dotnet/{#RuntimeMajor}.0 και εκτελέστε ξανά την εγκατάσταση.' + #13#10#13#10 + GetExceptionMessage;
+    Exit;
+  end;
+  WizardForm.StatusLabel.Caption := 'Εγκατάσταση Microsoft .NET Desktop Runtime…';
+  if not Exec(ExpandConstant('{tmp}\' + RuntimeFile), '/install /quiet /norestart', '', SW_SHOW, ewWaitUntilTerminated, ResultCode) then
+    Result := 'Αποτυχία εκκίνησης του προγράμματος εγκατάστασης του .NET.'
+  else if ResultCode = 3010 then
+    NeedsRestart := True                                          // απαιτείται επανεκκίνηση
+  else if (ResultCode <> 0) and (ResultCode <> 1638) then         // 1638 = υπάρχει ήδη νεότερη έκδοση
+    Result := 'Η εγκατάσταση του Microsoft .NET Desktop Runtime απέτυχε (κωδικός ' + IntToStr(ResultCode) + ').';
+end;

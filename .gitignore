@@ -1,0 +1,12 @@
+﻿bin/
+obj/
+publish/
+dist/
+_shots/
+_staging/
+installer/output/
+tests/**/bin/
+tests/**/obj/
+.vs/
+*.user
+ενφια-08-10-26/
