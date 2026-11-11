@@ -19,7 +19,7 @@ public partial class SettingsWindow : Window
         foreach (var c in new[] { CmbTheme, CmbAccent, CmbDensity }) c.SelectionChanged += (_, _) => Preview();
         SldFont.ValueChanged += (_, _) => Preview(); ready = true;
         TxtYear.Text = s.DefaultYear.ToString(); CmbDec.SelectedItem = s.Decimals; ChkWarn.IsChecked = s.ShowWarnings;
-        ChkAuto.IsChecked = s.AutoCheckUpdates; TxtManifest.Text = s.ManifestUrl; TxtZones.Text = s.ZonesFolder; TxtAdmin.Text = s.AdminFolder; TxtCsv.Text = s.CommercialCsv;
+        ChkAuto.IsChecked = s.AutoCheckUpdates; TxtManifest.Text = s.ManifestUrl; TxtAppSource.Text = s.AppUpdateSource; ChkAppAuto.IsChecked = s.AppUpdateAuto; TxtZones.Text = s.ZonesFolder; TxtAdmin.Text = s.AdminFolder; TxtCsv.Text = s.CommercialCsv;
     }
     bool ready;
     /// Άμεση εφαρμογή θέματος/χρώματος/πυκνότητας καθώς αλλάζει η επιλογή (χωρίς αποθήκευση)
@@ -33,8 +33,18 @@ public partial class SettingsWindow : Window
     {
         s.OnlineZones = (string)(CmbOnlineZones.SelectedValue ?? "Ask"); s.StartPage = (string)(CmbStart.SelectedValue ?? "dash"); s.Accent = (string)(CmbAccent.SelectedValue ?? "Aegean"); s.Density = (string)(CmbDensity.SelectedValue ?? "Normal"); s.Theme = (string)(CmbTheme.SelectedValue ?? "Light"); s.FontSize = SldFont.Value; s.ConfirmDelete = ChkConfirm.IsChecked == true; s.AutoSave = ChkAutoSave.IsChecked == true; s.AutoSaveToFile = ChkAutoSaveFile.IsChecked == true; s.MenuVisible = ChkMenu.IsChecked == true; s.AutoCheckLaws = ChkLaws.IsChecked == true;
         s.DefaultYear = int.TryParse(TxtYear.Text, out var y) && y is >= 2000 and <= 2100 ? y : 2026; s.Decimals = CmbDec.SelectedItem is int d ? d : 2; s.ShowWarnings = ChkWarn.IsChecked == true;
-        s.AutoCheckUpdates = ChkAuto.IsChecked == true; s.ManifestUrl = TxtManifest.Text.Trim(); s.ZonesFolder = TxtZones.Text.Trim(); s.AdminFolder = TxtAdmin.Text.Trim(); s.CommercialCsv = TxtCsv.Text.Trim();
+        s.AutoCheckUpdates = ChkAuto.IsChecked == true; s.ManifestUrl = TxtManifest.Text.Trim(); s.AppUpdateSource = TxtAppSource.Text.Trim(); s.AppUpdateAuto = ChkAppAuto.IsChecked == true; if (s.AppUpdateSource == "") s.AppUpdateAuto = false; s.ZonesFolder = TxtZones.Text.Trim(); s.AdminFolder = TxtAdmin.Text.Trim(); s.CommercialCsv = TxtCsv.Text.Trim();
         s.Save(); DialogResult = true;
+    }
+    async void AppCheck_Click(object a, RoutedEventArgs e)
+    {
+        BtnAppCheck.IsEnabled = false;
+        try
+        {   // ελέγχει την πηγή που είναι τώρα στο πεδίο (ακόμη και πριν την αποθήκευση)· η εγκατάσταση γίνεται από εδώ με τον ίδιο μηχανισμό
+            var main = Owner as MainWindow;
+            await UpdateUi.CheckAsync(this, s, true, () => main?.PrepareForUpdateExit() ?? true, () => Application.Current.Shutdown(), TxtAppSource.Text.Trim(), t => TxtAppStatus.Text = t);
+        }
+        finally { BtnAppCheck.IsEnabled = true; }
     }
     void Cancel_Click(object a, RoutedEventArgs e) => DialogResult = false;
     void BrowseZones(object a, RoutedEventArgs e) { var d = new OpenFolderDialog(); if (d.ShowDialog() == true) TxtZones.Text = d.FolderName; }

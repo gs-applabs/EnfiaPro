@@ -7,7 +7,7 @@
 #define AppName "ΕΝΦΙΑ Pro"
 #define AppExe "EnfiaPro.exe"
 #ifndef AppVersion
-  #define AppVersion "2.9.9"
+  #define AppVersion "3.0.0"
 #endif
 ; Η εφαρμογή απαιτεί ΑΠΟΚΛΕΙΣΤΙΚΑ .NET 10 (net10.0-windows).
 #define RuntimeMajor "10"
@@ -27,6 +27,8 @@ OutputDir=output
 Compression=lzma2
 SolidCompression=yes
 PrivilegesRequired=admin
+CloseApplications=yes
+RestartApplications=no
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 SetupIconFile=..\Assets\app.ico
@@ -52,8 +54,15 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopico
 
 [Run]
 Filename: "{app}\{#AppExe}"; Description: "Εκκίνηση του {#AppName}"; Flags: nowait postinstall skipifsilent
+; Αυτόματη ενημέρωση από την ίδια την εφαρμογή (/SILENT /RELAUNCH=1): ανοίγει ξανά την εφαρμογή με τα δικαιώματα του χρήστη (όχι του διαχειριστή)
+Filename: "{app}\{#AppExe}"; Flags: nowait runasoriginaluser; Check: RelaunchAfterUpdate
 
 [Code]
+function RelaunchAfterUpdate: Boolean;
+begin
+  Result := WizardSilent and (ExpandConstant('{param:RELAUNCH|0}') = '1');
+end;
+
 const
   RuntimeKey = 'SOFTWARE\dotnet\Setup\InstalledVersions\x64\sharedfx\Microsoft.WindowsDesktop.App';
   RuntimeFile = 'dotnet-windowsdesktop-runtime.exe';

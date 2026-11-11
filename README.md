@@ -40,10 +40,13 @@
 1. Κατεβάστε το `EnfiaPro-Setup-<έκδοση>.exe` από τα [Releases](../../releases).
 2. Επαληθεύστε το αρχείο (PowerShell):
    ```powershell
-   Get-FileHash .\EnfiaPro-Setup-2.9.9.exe -Algorithm SHA256
+   Get-FileHash .\EnfiaPro-Setup-3.0.0.exe -Algorithm SHA256
    ```
    και συγκρίνετέ το με το `SHA256.txt` της έκδοσης.
 3. Εκτελέστε τον installer. Για OCR ΦΕΚ ενεργοποιήστε στα Windows τη γλώσσα «Ελληνικά» με την προαιρετική λειτουργία «Αναγνώριση κειμένου».
+
+## Ενημέρωση της εφαρμογής
+Από την 3.0.0 η εφαρμογή μπορεί να ελέγχει και να εγκαθιστά νέες εκδόσεις της, **αλλά είναι ανενεργή μέχρι να ορίσετε πηγή** (Ρυθμίσεις → Ενημέρωση): αρχείο `manifest.json` με `version`, `url`, `sha256`, `notes` σε διεύθυνση https, κοινόχρηστο φάκελο ή τοπικό αρχείο. Το αποθετήριο είναι ιδιωτικό και η εφαρμογή δεν περιέχει κανένα token· οι επιλογές φιλοξενίας περιγράφονται στο [`docs/UPDATE-HOSTING-OPTIONS.md`](docs/UPDATE-HOSTING-OPTIONS.md). Κάθε λήψη ελέγχεται με SHA-256 (και υπογραφή, αν υπάρχει) πριν εκτελεστεί· αν δεν ταιριάζει, δεν εκτελείται τίποτα.
 
 ## Ανάπτυξη
 ```powershell
@@ -76,6 +79,9 @@ Principles: the law of the date applies (new law = new era, never an edit of an 
 > Results are **indicative** and not tax or legal advice.
 
 **Install:** download `EnfiaPro-Setup-<version>.exe` from [Releases](../../releases), verify it with `Get-FileHash … -Algorithm SHA256` against `SHA256.txt`, run it. **Build:** `dotnet test tests/EnfiaPro.Tests -m:1` (797 tests), `dotnet run --project EnfiaPro.csproj`.
+
+## Updating the application itself (3.0.0)
+Disabled until you configure a source (Settings → Update): a `manifest.json` (`version`, `url`, `sha256`, `notes`) on an https URL, a shared folder or a local file. The repository is private and no token is embedded. Downloads are verified with SHA-256 (and Authenticode when signed) before anything runs; on a mismatch nothing is executed. The installer is started by the app itself with UAC — no PowerShell, no execution-policy bypass. See [`docs/UPDATE-HOSTING-OPTIONS.md`](docs/UPDATE-HOSTING-OPTIONS.md).
 
 ## Δυνατότητες ασφάλειας · Security notes
 - Rules are never changed without explicit approval; a backup is kept; old eras are never edited.

@@ -18,6 +18,7 @@ public class ViewConstructionTests
     [Fact] public void DashboardView_Constructs() => Build(() => new EnfiaPro.DashboardView(new List<EnfiaPro.Models.PropertyItem> { new() { Description = "Δοκιμή", Kind = EnfiaPro.Models.PropKind.Building, Area = 80, ZonePrice = 1000, BuildYear = 1990, ObjectiveValue = 80000, OwnershipPct = 100 } },
         T.Rules(), 2026, new EnfiaPro.Models.HouseholdInfo(), new System.Collections.ObjectModel.ObservableCollection<EnfiaPro.Services.E9Declaration>(), null, _ => { }, () => { }, () => { }, new List<string> { "a.enfia" }, _ => { }));
     [Fact] public void E9YearsView_Constructs() => Build(() => new EnfiaPro.E9YearsView(new System.Collections.ObjectModel.ObservableCollection<EnfiaPro.Services.E9Declaration>(), () => new List<EnfiaPro.Models.PropertyItem>(), (_, _) => { }, () => new EnfiaPro.Services.E9Header(), () => "", () => "", () => { }, _ => { }));
+    [Fact] public void SettingsWindow_WithUpdateSection_Constructs() => Build(() => new EnfiaPro.SettingsWindow(new EnfiaPro.Services.AppSettings { AppUpdateSource = "https://example.invalid/m.json" }));
     [Fact] public void SourcesWindow_Constructs() => Build(() => new EnfiaPro.SourcesWindow());
     [Fact] public void AiUpdateWindow_Constructs() => Build(() => new EnfiaPro.AiUpdateWindow());
     [Fact] public void TransactionView_Constructs() => Build(() => new EnfiaPro.TransactionView(T.Rules(), 0));

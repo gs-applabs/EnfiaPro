@@ -31,10 +31,20 @@ public partial class MainWindow : Window
             if (!cfg.MenuVisible) Status.Text = "Συμβουλή: Ctrl+M εμφανίζει τη γραμμή μενού · Ctrl+K ανοίγει την αναζήτηση εντολών.";
             var cmd = Environment.GetCommandLineArgs(); int ai = Array.IndexOf(cmd, "--ai-import");
             if (ai >= 0 && ai + 1 < cmd.Length) OpenAiUpdate(cmd[ai + 1]);
+            UpdateUi.ReportLastOutcome();
+            _ = StartupAppUpdateAsync();   // ενημέρωση της ίδιας της εφαρμογής: ασύγχρονα, μετά από λίγα δευτερόλεπτα, χωρίς να καθυστερεί την εκκίνηση
             if (cfg.AutoCheckUpdates && !string.IsNullOrWhiteSpace(cfg.ManifestUrl)) await CheckUpdate();
             if (cfg.AutoCheckLaws && (DateTime.Now - LawWatchService.LoadState().LastRun).TotalHours >= 24) await RunLawCheck(silent: true);
         };
     }
+
+    async Task StartupAppUpdateAsync()
+    {
+        try { if (!cfg.AppUpdateAuto || string.IsNullOrWhiteSpace(cfg.AppUpdateSource)) return; await Task.Delay(5000); await AppUpdate(false); } catch { }
+    }
+    Task AppUpdate(bool manual) => UpdateUi.CheckAsync(this, cfg, manual, PrepareForUpdateExit, () => Application.Current.Shutdown(), null, t => Status.Text = t);
+    internal bool PrepareForUpdateExit() { if (!ConfirmDiscard()) return false; dirty = false; return true; }
+    async void AppUpdate_Click(object s, RoutedEventArgs e) => await AppUpdate(true);
 
     void BuildServices() { cv = new(cfg.Commercial); zones = new(cfg.Zones); admin = new(cfg.Admin); }
 

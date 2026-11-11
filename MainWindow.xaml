@@ -78,6 +78,7 @@
         <MenuItem Header="Νομικές πηγές και έγγραφα PDF (εκτός σύνδεσης)…" Click="Sources_Click"/>
         <MenuItem Header="Λήψη ΦΕΚ από Εθνικό Τυπογραφείο…" Click="FekDownload_Click"/>
         <MenuItem Header="Οδηγίες χρήσης / Πληροφορίες" InputGestureText="F1" Click="About_Click"/>
+        <MenuItem Header="Έλεγχος ενημερώσεων της εφαρμογής…" Click="AppUpdate_Click"/>
       </MenuItem>
     </Menu>
 

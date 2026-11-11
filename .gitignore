@@ -10,3 +10,4 @@ tests/**/obj/
 .vs/
 *.user
 ενφια-08-10-26/
+release/

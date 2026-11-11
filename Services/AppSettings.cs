@@ -16,6 +16,11 @@ public class AppSettings
     public int Decimals { get; set; } = 2;
     public bool AutoCheckUpdates { get; set; }
     public string ManifestUrl { get; set; } = "";
+    public string AppUpdateSource { get; set; } = "";         // manifest ενημέρωσης της ΙΔΙΑΣ της εφαρμογής: https://… ή κοινόχρηστος φάκελος/τοπικό αρχείο (κενό = ανενεργό)
+    public bool AppUpdateAuto { get; set; }                   // έλεγχος στην εκκίνηση (το πολύ μία φορά ανά 24 ώρες)· ισχύει μόνο αν έχει οριστεί πηγή
+    public string AppUpdateSkipped { get; set; } = "";        // έκδοση που ο χρήστης επέλεξε «Παράλειψη»
+    public DateTime AppUpdateLastCheckUtc { get; set; }       // τελευταίος ΕΠΙΤΥΧΗΣ έλεγχος
+    public DateTime AppUpdateLastAttemptUtc { get; set; }     // τελευταία προσπάθεια (και αποτυχημένη)
     public string ZonesFolder { get; set; } = "";
     public string AdminFolder { get; set; } = "";
     public string CommercialCsv { get; set; } = "";

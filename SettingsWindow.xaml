@@ -30,13 +30,20 @@
         <TextBlock Text="Δεκαδικά ψηφία ποσών" Margin="0,14,0,4"/><ComboBox x:Name="CmbDec" Width="100" HorizontalAlignment="Left"/>
         <CheckBox x:Name="ChkWarn" Content="Εμφάνιση προειδοποιήσεων (⚠) στα αποτελέσματα" Margin="0,14,0,0"/>
       </StackPanel></TabItem>
-      <TabItem Header="Ενημέρωση"><StackPanel Margin="16">
+      <TabItem Header="Ενημέρωση"><ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="16">
         <TextBlock Text="Τιμή ζώνης από τον χάρτη ΑΑΔΕ (όταν δεν υπάρχουν τοπικά αρχεία ζωνών)" Margin="0,14,0,4" TextWrapping="Wrap"/><ComboBox x:Name="CmbOnlineZones" Width="260" HorizontalAlignment="Left" DisplayMemberPath="Value" SelectedValuePath="Key"/>
         <CheckBox x:Name="ChkAuto" Content="Αυτόματος έλεγχος ενημέρωσης κανόνων κατά την εκκίνηση"/>
         <CheckBox x:Name="ChkLaws" Content="Έλεγχος τροποποιήσεων νομοθεσίας κατά την εκκίνηση (το πολύ μία φορά ανά 24 ώρες· χρειάζεται σύνδεση στο διαδίκτυο)" Margin="0,10,0,0"/>
         <TextBlock Text="URL manifest ενημερώσεων  {version, url, sha256}" Margin="0,14,0,4"/><TextBox x:Name="TxtManifest"/>
         <TextBlock Text="Δεν υπάρχει επίσημο API ΑΑΔΕ· το manifest πρέπει να το συντηρείτε εσείς μετά από έλεγχο ΦΕΚ." Margin="0,10,0,0" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap"/>
-      </StackPanel></TabItem>
+        <Separator Margin="0,16,0,12"/>
+        <TextBlock Text="Ενημέρωση της ίδιας της εφαρμογής" FontWeight="SemiBold"/>
+        <TextBlock Text="Πηγή (manifest JSON με version, url, sha256, notes): διεύθυνση https://…, κοινόχρηστος φάκελος (\διακομιστής\φάκελος\manifest.json) ή τοπικό αρχείο. Κενό = ανενεργό." Margin="0,6,0,4" TextWrapping="Wrap" Foreground="{DynamicResource MutedBrush}"/>
+        <TextBox x:Name="TxtAppSource"/>
+        <CheckBox x:Name="ChkAppAuto" Content="Έλεγχος νέας έκδοσης της εφαρμογής κατά την εκκίνηση (το πολύ μία φορά ανά 24 ώρες)" Margin="0,10,0,0"/>
+        <StackPanel Orientation="Horizontal" Margin="0,10,0,0"><Button x:Name="BtnAppCheck" Content="Έλεγχος ενημερώσεων τώρα" Click="AppCheck_Click" Margin="0"/>
+          <TextBlock x:Name="TxtAppStatus" VerticalAlignment="Center" Margin="12,0,0,0" Foreground="{DynamicResource MutedBrush}"/></StackPanel>
+      </StackPanel></ScrollViewer></TabItem>
       <TabItem Header="Δεδομένα"><StackPanel Margin="16">
         <TextBlock Text="Φάκελος ζωνών (.geojson)" Margin="0,0,0,4"/>
         <DockPanel><Button DockPanel.Dock="Right" Content="…" Click="BrowseZones"/><TextBox x:Name="TxtZones"/></DockPanel>
