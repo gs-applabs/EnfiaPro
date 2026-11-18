@@ -307,18 +307,34 @@ public static class RulesRepository
     /// Δεν υπάρχει επίσημο API ΑΑΔΕ για συντελεστές· το manifest το συντηρεί ο φορέας μετά από έλεγχο ΦΕΚ.
     public static async Task<string> TryUpdateAsync(string manifestUrl, Rules cur)
     {
+        if (!IsHttpsUrl(manifestUrl)) return "Το manifest πρέπει να είναι διεύθυνση https://. Δεν έγινε ενημέρωση.";
         using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
         var m = JsonDocument.Parse(await http.GetStringAsync(manifestUrl)).RootElement;
         var ver = m.GetProperty("version").GetString()!;
         if (string.CompareOrdinal(ver, cur.Version) <= 0) return $"Η βάση είναι ενημερωμένη ({cur.Version}).";
-        var bytes = await http.GetByteArrayAsync(m.GetProperty("url").GetString()!);
+        var rulesUrl = m.GetProperty("url").GetString();
+        if (!IsHttpsUrl(rulesUrl)) return "Το αρχείο κανόνων του manifest πρέπει να είναι διεύθυνση https://. Δεν έγινε ενημέρωση.";
+        var bytes = await http.GetByteArrayAsync(rulesUrl!);
+        if (bytes.Length > MaxRulesBytes) return "Το αρχείο κανόνων είναι υπερβολικά μεγάλο. Δεν έγινε ενημέρωση.";
         if (!Convert.ToHexString(SHA256.HashData(bytes)).Equals(m.GetProperty("sha256").GetString(), StringComparison.OrdinalIgnoreCase))
             return "Αποτυχία ελέγχου SHA256. Δεν έγινε ενημέρωση.";
-        JsonSerializer.Deserialize<Rules>(bytes, Opt); // validation
+        // Επικύρωση: έγκυρο αρχείο κανόνων (όχι «null») με έκδοση ίδια με του manifest
+        var parsed = JsonSerializer.Deserialize<Rules>(bytes, Opt);
+        if (parsed == null || !string.Equals(parsed.Version, ver, StringComparison.Ordinal))
+            return "Το αρχείο κανόνων δεν ταιριάζει με το manifest (έκδοση). Δεν έγινε ενημέρωση.";
         Directory.CreateDirectory(Path.GetDirectoryName(UserFile)!);
-        File.WriteAllBytes(UserFile, bytes);
+        // Ατομική εγγραφή: προσωρινό αρχείο + αντικατάσταση, ώστε διακοπή να μην αφήνει μισό rules.json
+        var tmp = UserFile + ".tmp";
+        File.WriteAllBytes(tmp, bytes);
+        File.Move(tmp, UserFile, overwrite: true);
         return $"Ενημερώθηκε στην έκδοση {ver}. Επανυπολογίστε.";
     }
+
+    /// Μέγιστο μέγεθος αρχείου κανόνων που δέχεται η αυτόματη ενημέρωση.
+    public const int MaxRulesBytes = 10 * 1024 * 1024;
+
+    /// Δέχεται μόνο απόλυτες διευθύνσεις https://.
+    public static bool IsHttpsUrl(string? url) => Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme == Uri.UriSchemeHttps;
 }
 
 public class LowIncomeStep
