@@ -64,13 +64,13 @@ public class EnfiaTests
     [InlineData(1928, 296.00)]   // πριν το 1930 → 0,8
     [InlineData(1930, 370.00)]   // 1930 και μετά → κανονικός πίνακας (26+ έτη → 1,00)
     public void Age_Pre1930_And_Over100(int year, double expectedMain) =>
-        Assert.Equal((decimal)expectedMain, Calc(B(year)).MainTax);
+        Assert.Equal(Money.D(expectedMain), Calc(B(year)).MainTax);
 
     [Theory]
     [InlineData(100000, 30)] [InlineData(150000, 25)] [InlineData(200000, 20)] [InlineData(220000, 20)]
     [InlineData(250000, 20)] [InlineData(250001, 15)] [InlineData(300000, 15)] [InlineData(400000, 10)] [InlineData(400001, 0)]
     public void Discount_ByTotalValue_Article13(double value, double pct) =>
-        Assert.Equal((decimal)pct, Calc(B(2000, value)).DiscountPct);
+        Assert.Equal(Money.D(pct), Calc(B(2000, value)).DiscountPct);
 
     [Theory]
     [InlineData(100.0, 37.50)]    // μοναδιαία αξία έως 100 €/τ.μ. → συντελεστής 0,0375
@@ -80,7 +80,7 @@ public class EnfiaTests
     public void Land_TaxIsAreaTimesRate(double unitValue, double expected)
     {
         var land = new PropertyItem { Kind = PropKind.Land, Area = 1000, UnitValue = unitValue, ObjectiveValue = 1000 * unitValue };
-        Assert.Equal((decimal)expected, Calc(land).MainTax);
+        Assert.Equal(Money.D(expected), Calc(land).MainTax);
     }
 
     [Fact]
@@ -147,7 +147,7 @@ public class InheritanceTests
     [InlineData("B", 13500.00)]    // 70.000·5% + 100.000·10%
     [InlineData("C", 51600.00)]    // 66.000·20% + 128.000·30%
     public void From2010_Scales(string cat, double expected) =>
-        Assert.Equal((decimal)expected, Run(new DateTime(2020, 1, 1), cat, 200000m).TotalTax);
+        Assert.Equal(Money.D(expected), Run(new DateTime(2020, 1, 1), cat, 200000m).TotalTax);
 
     [Fact]
     public void From2010_SpouseExemption400k() =>
@@ -247,7 +247,7 @@ public class UsufructTests
     public void LifeUsufruct_ByAge(int age, double fraction)
     {
         var v = new UsufructService(T.Rules()).Life(100000m, age);
-        Assert.Equal((decimal)fraction * 100000m, v.Usufruct);
+        Assert.Equal(Money.D(fraction) * 100000m, v.Usufruct);
         Assert.Equal(100000m - v.Usufruct, v.BareOwnership);
     }
 
@@ -256,7 +256,7 @@ public class UsufructTests
     [InlineData(16, 0.8)]
     [InlineData(40, 0.8)]   // ανώτατο όριο 8/10
     public void TermUsufruct_CappedAt80Pct(int years, double fraction) =>
-        Assert.Equal((decimal)fraction, new UsufructService(T.Rules()).Term(1000m, years).Fraction);
+        Assert.Equal(Money.D(fraction), new UsufructService(T.Rules()).Term(1000m, years).Fraction);
 }
 
 public class LawWatchTests
@@ -316,7 +316,7 @@ public class FirstHomeExemptionTests
     [Theory]
     [InlineData(0, 250000)] [InlineData(1, 275000)] [InlineData(2, 300000)] [InlineData(3, 330000)] [InlineData(4, 360000)]
     public void Cap_ChildBonuses(int children, double cap) =>
-        Assert.Equal((decimal)cap, new InheritanceCalculator(T.Rules()).FirstHomeCap(A(h => { h.Married = true; h.Children = children; })));
+        Assert.Equal(Money.D(cap), new InheritanceCalculator(T.Rules()).FirstHomeCap(A(h => { h.Married = true; h.Children = children; })));
 
     [Fact] public void Plot_Single_Cap50k() =>
         Assert.Equal(50000m, new InheritanceCalculator(T.Rules()).FirstHomeCap(A(h => h.HomeIsPlot = true)));
@@ -392,15 +392,15 @@ public class PublishedExamplesTests
     public void MatchesPublishedExamples(double area, double zone, double objective, double main, double final)
     {
         var r = Run(area, zone, objective);
-        Assert.Equal((decimal)main, r.MainTax);
-        Assert.Equal((decimal)final, r.Final);
+        Assert.Equal(Money.D(main), r.MainTax);
+        Assert.Equal(Money.D(final), r.Final);
     }
 
     [Theory]
     [InlineData(100, 1500, 294.00)]    // Νέα Σμύρνη: κύριος φόρος 294 (το δημοσίευμα δίνει 235,20 μετά από έκπτωση 20%)
     [InlineData(110, 1300, 323.40)]    // Λαύριο: 323,40 → δημοσίευμα 258,72 (20%)
     public void MainTax_MatchesPublishedExamples_DiscountDependsOnOfficialValue(double area, double zone, double main) =>
-        Assert.Equal((decimal)main, Run(area, zone, area * zone).MainTax);
+        Assert.Equal(Money.D(main), Run(area, zone, area * zone).MainTax);
 }
 
 public class E9PenaltyTests
@@ -446,9 +446,9 @@ public class E9PenaltyTests
     public void Inaccurate_PercentScale(double diff, double tax, double expectedPct)
     {
         // 200/1000 = 20% (κλιμάκιο 10%) ⇒ 20· ο πρώτος έλεγχος (4%) δίνεται με άλλο ζεύγος παρακάτω
-        var r = S().Penalties(new PenaltyInput { ChangeYear = 2025, SubmittedOn = new DateTime(2026, 1, 5), Inaccurate = true, TaxPerDeclaration = (decimal)tax, TaxDifference = (decimal)diff });
+        var r = S().Penalties(new PenaltyInput { ChangeYear = 2025, SubmittedOn = new DateTime(2026, 1, 5), Inaccurate = true, TaxPerDeclaration = Money.D(tax), TaxDifference = Money.D(diff) });
         Assert.Equal(100m, r.E9Fine);
-        if (diff == 200 && tax == 1000) Assert.Equal(20m, r.DifferenceFine); else Assert.Equal((decimal)expectedPct, r.DifferenceFine);
+        if (diff == 200 && tax == 1000) Assert.Equal(20m, r.DifferenceFine); else Assert.Equal(Money.D(expectedPct), r.DifferenceFine);
     }
 
     [Fact]
@@ -1113,7 +1113,7 @@ public class ReducedRateTests
     [InlineData("expropriation", 1500)]
     [InlineData("merger", 1500)]
     public void ReducedFactorApplies(string key, int expectedFma)
-        => Assert.Equal((decimal)expectedFma, new TransactionTaxService(T.Rules()).Calculate(TxKind.Sale, 100000m, 100000m, key).Fma);
+        => Assert.Equal(Money.D(expectedFma), new TransactionTaxService(T.Rules()).Calculate(TxKind.Sale, 100000m, 100000m, key).Fma);
 }
 
 public class TransactionHistoryTests

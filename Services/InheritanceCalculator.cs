@@ -92,7 +92,7 @@ public class InheritanceCalculator
         double maxStr = o.MaxStremmata > 0 ? Math.Max(0, o.MaxStremmata - priorStr) : double.PositiveInfinity;
         decimal cap = o.TotalCap > 0 ? Math.Max(0m, Money.D(o.TotalCap) - priorAmt) : decimal.MaxValue;
         if (area <= 0) return o.MaxStremmata > 0 || o.ValuePerStremmaCap > 0 ? -1m : Math.Min(value, cap);   // −1 = χρειάζονται στρέμματα
-        decimal perStr = value / (decimal)area;
+        decimal perStr = value / Money.D(area);
         if (o.ValuePerStremmaCap > 0 && perStr > Money.D(o.ValuePerStremmaCap)) return 0m;
         decimal per = o.ExemptPerStremma > 0 ? Math.Min(perStr, Money.D(o.ExemptPerStremma)) : perStr;
         return Math.Min(cap, per * Money.D(Math.Min(area, maxStr)));
@@ -120,7 +120,7 @@ public class InheritanceCalculator
         }
         if (relB && h.YoungFarmer && era.Young != null && area > 0)
         {
-            decimal perStr = value / (decimal)area, cap = Math.Max(0m, Money.D(era.Young.TotalCap) - h.AgriPriorExempt);
+            decimal perStr = value / Money.D(area), cap = Math.Max(0m, Money.D(era.Young.TotalCap) - h.AgriPriorExempt);
             a = Math.Max(a, Math.Min(cap, perStr * Money.D(era.Young.Pct) / 100m * Money.D(Math.Min(area, Math.Max(0, era.Young.MaxStremmata - h.AgriPriorStremmata)))));
         }
         a = Math.Min(a, value);
@@ -214,7 +214,7 @@ public class InheritanceCalculator
                 if (isMinorChild && rg.MinorTaxCredits.Count == 6) { credit = Money.D(rg.MinorTaxCredits[ageIdx]); if (h.MinorAge == 0) w.Add($"{h.Name}: δεν δηλώθηκε ηλικία ανηλίκου – χρησιμοποιήθηκε η μείωση για ηλικία έως 13 ετών."); }
                 var ag = AgriCalc(h, cat, death, rg, key, share, true, w);
                 if (ag.Base > 0m) baseAmt = Math.Max(0m, baseAmt - ag.Base);
-                if (ag.CreditMultiplier > 1.0 && !isMinorChild && rg.TaxCredit.Count > 0) credit = Math.Max(credit, Money.D(rg.TaxCredit.GetValueOrDefault(cat)) * (decimal)ag.CreditMultiplier);
+                if (ag.CreditMultiplier > 1.0 && !isMinorChild && rg.TaxCredit.Count > 0) credit = Math.Max(credit, Money.D(rg.TaxCredit.GetValueOrDefault(cat)) * Money.D(ag.CreditMultiplier));
                 tax = Scale(rg.Scales[key], Math.Max(0m, baseAmt - fhEx - extraDed)) + autoTax;
                 if (credit > 0m) { decimal before = tax; tax = Math.Max(0m, tax - credit); w.Add($"{h.Name}: μείωση φόρου (tax credit) {Math.Min(credit, before):N2} € (καθεστώς {rg.Id})."); }
                 if (extraDed > 0m) w.Add($"{h.Name}: πρόσθετο αφορολόγητο {extraDed:N2} € ({(isMinorChild ? "ανήλικο τέκνο" : "αναπηρία ≥67%")}).");

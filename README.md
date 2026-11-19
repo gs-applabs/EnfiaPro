@@ -4,12 +4,12 @@
 
 **Ελληνικά** · [English](#english)
 
-Εφαρμογή WPF (.NET 10) για Windows με ελληνικό περιβάλλον, για υπολογισμό φόρων ακινήτων με τον νόμο της ημερομηνίας κάθε πράξης.
+Εφαρμογή WPF (.NET 11) για Windows με ελληνικό περιβάλλον, για υπολογισμό φόρων ακινήτων με τον νόμο της ημερομηνίας κάθε πράξης.
 
 | | |
 |---|---|
 | **Έκδοση** | 2.9.9 · κανόνες `Data/rules.json` 2026.64 · 797 αυτοματοποιημένοι έλεγχοι |
-| **Πλατφόρμα** | Windows 10 (19041+) / 11, x64 · .NET 10 Desktop Runtime (ο installer το κατεβάζει αν λείπει) |
+| **Πλατφόρμα** | Windows 10 (19041+) / 11, x64 · .NET 11 Desktop Runtime (ο installer το κατεβάζει αν λείπει) |
 | **Άδεια** | Με επιφύλαξη παντός δικαιώματος (προσωρινό κείμενο, βλ. `Data/docs/license.txt`) |
 
 ![Αρχική](docs/img/dash-Light.png)
@@ -54,7 +54,7 @@ dotnet build -v q
 dotnet test tests/EnfiaPro.Tests -m:1      # 797 τεστ, ~15 s
 dotnet run --project EnfiaPro.csproj
 ```
-Απαιτείται .NET 10 SDK. Νέος installer: `installer\build.ps1` (Inno Setup 7, ελληνικό UI με `Greek.isl`). Το CI (GitHub Actions) τρέχει τα τεστ σε Windows σε κάθε push.
+Απαιτείται .NET 11 SDK. Νέος installer: `installer\build.ps1` (Inno Setup 7, ελληνικό UI με `Greek.isl`). Το CI (GitHub Actions) τρέχει τα τεστ σε Windows σε κάθε push.
 
 Έγγραφα έργου: [`HANDOFF.md`](HANDOFF.md) (μεταφορά/συνέχιση, παγίδες, κανόνες) · [`ROADMAP.md`](ROADMAP.md) (τι μένει) · [`ENFIA_PROJECT_CONTEXT.md`](ENFIA_PROJECT_CONTEXT.md) (νομικό/τεχνικό πλαίσιο) · [`Data/docs/changelog.md`](Data/docs/changelog.md) (ιστορικό εκδόσεων) · [`SECURITY.md`](SECURITY.md).
 
@@ -65,7 +65,7 @@ dotnet run --project EnfiaPro.csproj
 
 ## English
 
-**ENFIA Pro** is a Windows desktop app (WPF, .NET 10, Greek UI) that calculates Greek property-related taxes using the law in force on the date of each event.
+**ENFIA Pro** is a Windows desktop app (WPF, .NET 11, Greek UI) that calculates Greek property-related taxes using the law in force on the date of each event.
 
 - **ENFIA (annual property tax) 2014–today:** E9 import, zones, surcharges, fines, year comparison.
 - **Inheritance, gifts and parental grants since 1 June 1979**, with first-home, disability and agricultural allowances 1979–2010.

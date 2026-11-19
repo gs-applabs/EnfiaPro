@@ -1,5 +1,5 @@
 ﻿# Χρήση:  powershell -File installer\build.ps1   (δεν χρειάζεται -ExecutionPolicy Bypass αν το script είναι τοπικό αρχείο)
-# Απαιτεί: .NET 10 SDK και Inno Setup 7 (ή 6.1+) (ISCC.exe). Το Greek.isl (πλήρης ελληνική μετάφραση) βρίσκεται δίπλα στο .iss.
+# Απαιτεί: .NET 11 SDK και Inno Setup 7 (ή 6.1+) (ISCC.exe). Το Greek.isl (πλήρης ελληνική μετάφραση) βρίσκεται δίπλα στο .iss.
 # Παράγει: installer\output\EnfiaPro-Setup-<έκδοση>.exe  και  release\<έκδοση>-assets\ (installer + .sha256, τοπικά — ΔΕΝ δημοσιεύεται τίποτα).
 $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent

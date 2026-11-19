@@ -69,10 +69,10 @@ public class PublishedDecisionsTests
     [InlineData(2016, 627537.39, 1745.30)]
     [InlineData(2016, 1540072.94, 11215.80)]
     [InlineData(2017, 675901.58, 2132.21)]
-    public void SupplementaryTax_MatchesAssessedAmounts(int year, double value, decimal expected)
+    public void SupplementaryTax_MatchesAssessedAmounts(int year, double value, double expected)
     {
         var r = new EnfiaCalculator(R).Calculate(new[] { P("Α", value) }, year);
-        Assert.Equal(expected, r.AdditionalTax);
+        Assert.Equal(Money.D(expected), r.AdditionalTax);
     }
 
     /// ΔΕΔ 2298/9.7.2025: ακίνητο 100% = 1.521.899,99 €, συνιδιοκτησία 20,31% → φόρος Ενότητας Γ΄ στο 100%: 2.700 + 521.899,99 × 0,9% = 7.397,10 €,

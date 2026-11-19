@@ -6,7 +6,7 @@
 ---
 
 ## 1. Τι είναι
-Εφαρμογή WPF (.NET 10, `net10.0-windows10.0.19041.0`) με ελληνικό περιβάλλον για:
+Εφαρμογή WPF (.NET 11, `net11.0-windows10.0.19041.0`) με ελληνικό περιβάλλον για:
 - **ΕΝΦΙΑ 2014–σήμερα** (Ε9, ζώνες, προσαυξήσεις, πρόστιμα, συγκριτικός πίνακας ετών),
 - **φόρο κληρονομιών, δωρεών και γονικών παροχών από 1.6.1979** (με τον νόμο της ημερομηνίας θανάτου/δωρεάς), συμπεριλαμβανομένων πρώτης κατοικίας, αναπηρίας, **γεωργικών αφορολογήτων 1979–2010**,
 - **ΦΜΑ μεταβίβασης/πλειστηριασμού** από 1950 (πρώτη κατοικία από 14.7.1980, αγροτική απαλλαγή ΚΦΠ),
@@ -17,13 +17,13 @@
 
 ## 2. Τι περιέχει το ZIP της έκδοσης (`dist/EnfiaPro-2.9.9-source.zip`)
 Όλο το έργο **χωρίς** αρχεία που παράγονται ξανά: `bin/`, `obj/`, `publish/`, `installer/output/`, `tests/**/bin|obj`, `_shots/`, `.vs/`. Περιλαμβάνει: κώδικα (`*.cs`, `*.xaml`, `Models/`, `Services/`), δεδομένα (`Data/` με `rules.json`, `Data/sources/` + PDF, `Data/docs/`, `Data/zones|admin` schema), τεστ (`tests/EnfiaPro.Tests`), installer (`installer/EnfiaPro.iss`, `Greek.isl`, `build.ps1`, `bump.ps1`), `_staging/` (πρώτες ύλες: όρια δήμων Καλλικράτη GGRS87 σε shapefile), και τα `.md`.
-Δίπλα στο ZIP: `dist/EnfiaPro-Setup-2.9.9.exe` (έτοιμος installer, κατεβάζει μόνος του το .NET 10 Desktop Runtime αν λείπει) και `dist/SHA256.txt`.
+Δίπλα στο ZIP: `dist/EnfiaPro-Setup-2.9.9.exe` (έτοιμος installer, κατεβάζει μόνος του το .NET 11 Desktop Runtime αν λείπει) και `dist/SHA256.txt`.
 
 ## 3. Προαπαιτούμενα στον νέο υπολογιστή
 | Εργαλείο | Σκοπός | Σημείωση |
 |---|---|---|
 | Windows 10 (19041+) ή 11, x64 | WPF + OCR | |
-| **.NET 10 SDK** (όχι μόνο runtime) | build/test/publish | `dotnet --list-sdks` → 10.x |
+| **.NET 11 SDK** (όχι μόνο runtime) | build/test/publish | `dotnet --list-sdks` → 11.x |
 | **Γλώσσα Windows «Ελληνικά» + προαιρετική λειτουργία «Αναγνώριση κειμένου» (OCR)** | OCR σκαναρισμένων ΦΕΚ | Ρυθμίσεις → Ώρα & γλώσσα → Γλώσσα και περιοχή → Ελληνικά → Επιλογές → Αναγνώριση κειμένου. Χωρίς αυτό η εφαρμογή δουλεύει κανονικά· απλώς δεν κάνει OCR (το δηλώνει) |
 | Inno Setup 6.5+ | installer (`%LOCALAPPDATA%\Programs\Inno Setup 6\ISCC.exe`) | μόνο για νέο installer |
 | Python 3.11+ (προαιρετικό) με `pypdfium2`, `openpyxl`, `numpy`, `pillow` | scripts επεξεργασίας `rules.json`, πηγών, εικόνων | δεν μπαίνουν στην εφαρμογή |
@@ -41,7 +41,7 @@ dotnet build -v q
 dotnet test tests/EnfiaPro.Tests
 
 # 3. Εκκίνηση για δοκιμή
-dotnet run --project EnfiaPro.csproj          # ή bin\Debug\net10.0-windows10.0.19041.0\EnfiaPro.exe
+dotnet run --project EnfiaPro.csproj          # ή bin\Debug\net11.0-windows10.0.19041.0\EnfiaPro.exe
 
 # 4. (προαιρετικά) νέος installer
 dotnet publish EnfiaPro.csproj -c Release -r win-x64 --self-contained false -o publish
@@ -75,7 +75,7 @@ cd installer; & "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" "/DAppVersion
 9. Παλιά installers στο `installer\output` δεν διαγράφονται χωρίς ερώτηση.
 
 ## 8. Τεχνικές παγίδες (μάθαμε με τον δύσκολο τρόπο)
-- Το project στοχεύει `net10.0-windows10.0.19041.0` (για το OCR των Windows)· το ίδιο και το `tests/EnfiaPro.Tests.csproj`. Ο φάκελος εξόδου είναι `bin\Debug\net10.0-windows10.0.19041.0\` (προσοχή σε παλιά exe).
+- Το project στοχεύει `net11.0-windows10.0.19041.0` (για το OCR των Windows)· το ίδιο και το `tests/EnfiaPro.Tests.csproj`. Ο φάκελος εξόδου είναι `bin\Debug\net11.0-windows10.0.19041.0\` (προσοχή σε παλιά exe).
 - Τα τεστ τρέχουν διαδοχικά (`DisableTestParallelization` στο `TestInit.cs`) λόγω στατικών ρυθμίσεων. Στατικά `DocLibrary.FolderOverride`, `ZoneService.UserFolderOverride`, `OnlineZoneService.CacheFolderOverride`, `UserData.FolderOverride`: τα τεστ που τα αλλάζουν ανήκουν στο ίδιο `[Collection(...)]` και **επαναφέρουν την προηγούμενη τιμή** (όχι `null`), αλλιώς γράφουν στο %APPDATA% του χρήστη.
 - Κεφαλίδες HTTP μόνο ASCII (το User-Agent με ελληνικά ρίχνει `HttpRequestException`)· οι «ζωντανές» δοκιμές βρίσκονται πίσω από `ENFIA_LIVE=1`.
 - Σε bash heredoc, `\n` μέσα σε C# string και πολύπλοκα εισαγωγικά/ελληνικά χαλούν: γράψε script `.py` σε αρχείο και τρέξ' το (`python -X utf8 -I`).
@@ -97,7 +97,7 @@ cd installer; & "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" "/DAppVersion
 - Έλεγχος εμφάνισης με τα 6 θέματα σε όλες τις σελίδες (έγινε με Light/Dark στις βασικές).
 
 ## 11. Πρώτος έλεγχος μετά τη μεταφορά (checklist)
-- [ ] `dotnet --list-sdks` δείχνει 10.x
+- [ ] `dotnet --list-sdks` δείχνει 11.x
 - [ ] `dotnet build -v q` → 0 Error(s), 0 Warning(s)
 - [ ] `dotnet test tests/EnfiaPro.Tests` → Passed: 797 (διαρκεί ~15 s), Failed: 0
 - [ ] Η εφαρμογή ανοίγει· πλευρικό μενού: έκδοση v2.9.9
