@@ -7,7 +7,7 @@
 #define AppName "ΕΝΦΙΑ Pro"
 #define AppExe "EnfiaPro.exe"
 #ifndef AppVersion
-  #define AppVersion "3.0.1"
+  #define AppVersion "3.0.2"
 #endif
 ; Η εφαρμογή απαιτεί ΑΠΟΚΛΕΙΣΤΙΚΑ .NET 10 (net10.0-windows).
 #define RuntimeMajor "10"

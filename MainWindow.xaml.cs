@@ -31,7 +31,7 @@ public partial class MainWindow : Window
             if (!cfg.MenuVisible) Status.Text = "Συμβουλή: Ctrl+M εμφανίζει τη γραμμή μενού · Ctrl+K ανοίγει την αναζήτηση εντολών.";
             var cmd = Environment.GetCommandLineArgs(); int ai = Array.IndexOf(cmd, "--ai-import");
             if (ai >= 0 && ai + 1 < cmd.Length) OpenAiUpdate(cmd[ai + 1]);
-            UpdateUi.ReportLastOutcome();
+            UpdateUi.ReportLastOutcome(); ShowDeadlineReminder();
             _ = StartupAppUpdateAsync();   // ενημέρωση της ίδιας της εφαρμογής: ασύγχρονα, μετά από λίγα δευτερόλεπτα, χωρίς να καθυστερεί την εκκίνηση
             if (cfg.AutoCheckUpdates && !string.IsNullOrWhiteSpace(cfg.ManifestUrl)) await CheckUpdate();
             if (cfg.AutoCheckLaws && (DateTime.Now - LawWatchService.LoadState().LastRun).TotalHours >= 24) await RunLawCheck(silent: true);
@@ -44,6 +44,11 @@ public partial class MainWindow : Window
     }
     Task AppUpdate(bool manual) => UpdateUi.CheckAsync(this, cfg, manual, PrepareForUpdateExit, () => Application.Current.Shutdown(), null, t => Status.Text = t);
     internal bool PrepareForUpdateExit() { if (!ConfirmDiscard()) return false; dirty = false; return true; }
+    void Deadlines_Click(object s, RoutedEventArgs e) => new DeadlinesWindow(rules) { Owner = this }.ShowDialog();
+    void ShowDeadlineReminder()
+    {   // τοπική υπενθύμιση στην εκκίνηση: το πολύ μία φορά ανά ημέρα, μόνο αν υπάρχει προθεσμία έως 14 ημέρες
+        try { var m = DeadlineService.StartupMessage(rules, DateTime.Today); if (m != null) Dlg.Show("Προθεσμίες που πλησιάζουν:" + Environment.NewLine + Environment.NewLine + m + Environment.NewLine + Environment.NewLine + "(Μενού Βοήθεια → Προθεσμίες και υπενθυμίσεις)", "Υπενθύμιση προθεσμιών", MessageBoxButton.OK, MessageBoxImage.Information); } catch { }
+    }
     async void AppUpdate_Click(object s, RoutedEventArgs e) => await AppUpdate(true);
 
     void BuildServices() { cv = new(cfg.Commercial); zones = new(cfg.Zones); admin = new(cfg.Admin); }

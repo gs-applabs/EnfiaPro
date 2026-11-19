@@ -151,7 +151,7 @@ public partial class MainWindow
         new("Λήψη ΦΕΚ από Εθνικό Τυπογραφείο (με OCR)", "", () => FekDownload_Click(this, new RoutedEventArgs())),
         new("Αντίγραφο ασφαλείας δεδομένων χρήστη (ZIP)", "", () => BackupUser_Click(this, new RoutedEventArgs())), new("Επαναφορά δεδομένων από αντίγραφο", "", () => RestoreUser_Click(this, new RoutedEventArgs())),
         new("Εμφάνιση / απόκρυψη γραμμής μενού", "Ctrl+M", () => MenuToggle_Click(this, null)),
-        new("Έλεγχος ενημερώσεων της εφαρμογής", "", () => AppUpdate_Click(this, new RoutedEventArgs())), new("Ρυθμίσεις", "Ctrl+,", () => Settings_Click(this, new RoutedEventArgs())), new("Πληροφορίες / Οδηγίες χρήσης", "F1", () => About_Click(this, new RoutedEventArgs())),
+        new("Προθεσμίες και υπενθυμίσεις", "", () => Deadlines_Click(this, new RoutedEventArgs())), new("Έλεγχος ενημερώσεων της εφαρμογής", "", () => AppUpdate_Click(this, new RoutedEventArgs())), new("Ρυθμίσεις", "Ctrl+,", () => Settings_Click(this, new RoutedEventArgs())), new("Πληροφορίες / Οδηγίες χρήσης", "F1", () => About_Click(this, new RoutedEventArgs())),
     };
 
     void BackupUser_Click(object s, RoutedEventArgs e)
