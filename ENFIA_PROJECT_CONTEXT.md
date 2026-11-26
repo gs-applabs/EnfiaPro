@@ -19,7 +19,7 @@
 
 ## 1. Στόχος του έργου (όπως τον όρισε ο χρήστης)
 
-Εφαρμογή WPF (.NET 10 αποκλειστικά) που:
+Εφαρμογή WPF (.NET 11 αποκλειστικά) που:
 - υπολογίζει **ΕΝΦΙΑ** με προσαυξήσεις και πρόστιμα/τόκους από τυχόν εκπρόθεσμες δηλώσεις Ε9·
 - έχει βάση με φορολογική και κληρονομική νομοθεσία, τις αλλαγές/τροποποιήσεις/καταργήσεις και τις αναθεωρήσεις, από έγκυρες και επίσημες πηγές (ΑΑΔΕ, αρμόδια υπουργεία)·
 - έχει αντικειμενικές και εμπορικές αξίες ανά κοινότητα/δήμο/νομό/περιφέρεια **από το 2000 και μετά**·
@@ -37,7 +37,7 @@
 ## 2. Τρέχουσα κατάσταση (έκδοση 1.1.0)
 
 ### 2.1 Τεχνολογία
-- WPF, `net10.0-windows`, win-x64. Μόνο .NET 10 (αφαιρέθηκε το `RollForward`).
+- WPF, `net11.0-windows`, win-x64. Μόνο .NET 11 (αφαιρέθηκε το `RollForward`).
 - Στο `.csproj`: `Version`, `ApplicationIcon`, `NoWarn WPF0001` (για το πειραματικό `ThemeMode`), `DefaultItemExcludes` για `publish`, `release`, `installer`.
 - Θέμα: Fluent `ThemeMode` (Φωτεινό/Σκούρο/Σύστημα) + δικά μας brushes για πλαϊνό μενού και κάρτες.
 
@@ -74,8 +74,8 @@ EnfiaPro/
 - Ρυθμίσεις (5 καρτέλες): Γενικά, Εμφάνιση, Φορολογία, Ενημέρωση, Δεδομένα (`%AppData%\EnfiaPro\settings.json`).
 
 ### 2.4 Build και διανομή
-- `EnfiaPro-Tools.bat` (μενού 1–8 + `bump`): εκκίνηση, compile, release (framework-dependent), self-contained, installer (Inno Setup 6.1+), όλα, άνοιγμα `release`, αύξηση έκδοσης. Απαιτεί .NET 10 SDK και Inno Setup.
-- Ο installer ελέγχει στο μητρώο για .NET Desktop Runtime major = 10 και, αν λείπει, το κατεβάζει από `aka.ms/dotnet/10.0/windowsdesktop-runtime-win-x64.exe` και το εγκαθιστά σιωπηλά. Δεν έχει δοκιμαστεί ο σύνδεσμος και δεν γίνεται έλεγχος hash.
+- `EnfiaPro-Tools.bat` (μενού 1–8 + `bump`): εκκίνηση, compile, release (framework-dependent), self-contained, installer (Inno Setup 6.1+), όλα, άνοιγμα `release`, αύξηση έκδοσης. Απαιτεί .NET 11 SDK και Inno Setup.
+- Ο installer ελέγχει στο μητρώο για .NET Desktop Runtime major = 11 και, αν λείπει, το κατεβάζει από `aka.ms/dotnet/11.0/windowsdesktop-runtime-win-x64.exe` και το εγκαθιστά σιωπηλά. Δεν έχει δοκιμαστεί ο σύνδεσμος και δεν γίνεται έλεγχος hash.
 - **Δεν έχει επιβεβαιωθεί από τον χρήστη ότι το 1.1.0 κάνει compile.** Το προηγούμενο build είχε 9 σφάλματα (έλειπε το `RulesRepository`, tuple χωρίς `X/Y` στο `AdminService`, ονόματα πεδίων στο `TopoCommercial`)· διορθώθηκαν στο 1.1.0 χωρίς μεταγλώττιση. Επόμενο βήμα: ο χρήστης τρέχει επιλογή 2 του bat και στέλνει τυχόν νέα σφάλματα.
 - Το `EnfiaPro-Tools.bat` άλλαξε στον δίσκο μετά την τελευταία ανάγνωσή μου (πιθανόν σκόπιμα)· να ελεγχθεί η τρέχουσα μορφή πριν από νέα επεξεργασία.
 
@@ -238,7 +238,7 @@ EnfiaPro/
 
 ## 9. Γρήγορη αναφορά: πώς χτίζεται
 
-1. Εγκατάσταση .NET 10 SDK και Inno Setup 6.1+ (προαιρετικά `Greek.isl` στον φάκελο `installer`).
+1. Εγκατάσταση .NET 11 SDK και Inno Setup 6.1+ (προαιρετικά `Greek.isl` στον φάκελο `installer`).
 2. Διπλό κλικ στο `EnfiaPro-Tools.bat` → επιλογή 2 (compile) για έλεγχο, 3/4 για release, 5/6 για installer.
 3. Έξοδος installer: `release\EnfiaPro-Setup-<έκδοση>.exe`.
 4. Αύξηση έκδοσης: επιλογή 8 ή `EnfiaPro-Tools.bat bump patch|minor|major`.

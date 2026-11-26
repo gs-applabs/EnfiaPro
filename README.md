@@ -8,7 +8,7 @@
 
 | | |
 |---|---|
-| **Έκδοση** | 2.9.9 · κανόνες `Data/rules.json` 2026.64 · 797 αυτοματοποιημένοι έλεγχοι |
+| **Έκδοση** | 3.0.2 (τελευταίο δημοσιευμένο release: 2.9.9· η 3.0.x απαιτεί .NET 11) · κανόνες `Data/rules.json` 2026.64 · 863 αυτοματοποιημένοι έλεγχοι |
 | **Πλατφόρμα** | Windows 10 (19041+) / 11, x64 · .NET 11 Desktop Runtime (ο installer το κατεβάζει αν λείπει) |
 | **Άδεια** | Με επιφύλαξη παντός δικαιώματος (προσωρινό κείμενο, βλ. `Data/docs/license.txt`) |
 
@@ -51,7 +51,7 @@
 ## Ανάπτυξη
 ```powershell
 dotnet build -v q
-dotnet test tests/EnfiaPro.Tests -m:1      # 797 τεστ, ~15 s
+dotnet test tests/EnfiaPro.Tests -m:1      # 863 τεστ, ~15 s
 dotnet run --project EnfiaPro.csproj
 ```
 Απαιτείται .NET 11 SDK. Νέος installer: `installer\build.ps1` (Inno Setup 7, ελληνικό UI με `Greek.isl`). Το CI (GitHub Actions) τρέχει τα τεστ σε Windows σε κάθε push.
