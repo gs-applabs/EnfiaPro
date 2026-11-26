@@ -49,4 +49,4 @@
 Υποστήριξη: (συμπληρώστε στοιχεία επικοινωνίας)
 
 Απαιτήσεις συστήματος
-• Windows 10/11 x64 και Microsoft .NET 10 Desktop Runtime (ο installer το κατεβάζει αυτόματα αν λείπει).
+• Windows 10/11 x64 και Microsoft .NET 11 Desktop Runtime (ο installer το κατεβάζει αυτόματα αν λείπει).

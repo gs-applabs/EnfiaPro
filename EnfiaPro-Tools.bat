@@ -23,12 +23,12 @@ if /i "%~1"=="bump"          call :bump "%~2"    & goto end
 :menu
 cls
 echo ==========================================================
-echo    ENFIA Pro  -  Έκδοση %VER%   ^(.NET 10^)
+echo    ENFIA Pro  -  Έκδοση %VER%   ^(.NET 11^)
 echo ==========================================================
 echo.
 echo   1. Εκκίνηση εφαρμογής
 echo   2. Compile ^(Release build, χωρίς publish^)
-echo   3. Release ^(publish, απαιτεί .NET 10 Runtime στον υπολογιστή^)
+echo   3. Release ^(publish, απαιτεί .NET 11 Runtime στον υπολογιστή^)
 echo   4. Release self-contained ^(χωρίς προαπαιτούμενα, ~70 MB^)
 echo   5. Compile installer ^(Inno Setup^)
 echo   6. ΟΛΑ: Release + Installer
@@ -60,8 +60,8 @@ if errorlevel 1 goto nosdk
 exit /b 0
 :nosdk
 echo.
-echo [ΣΦΑΛΜΑ] Δεν βρέθηκε το .NET 10 SDK.
-echo Κατεβάστε το από https://dotnet.microsoft.com/download/dotnet/10.0
+echo [ΣΦΑΛΜΑ] Δεν βρέθηκε το .NET 11 SDK.
+echo Κατεβάστε το από https://dotnet.microsoft.com/download/dotnet/11.0
 exit /b 1
 
 :run
@@ -99,7 +99,7 @@ echo Release publish - self-contained, win-x64...
 dotnet publish "%PROJ%" -c Release -r win-x64 --self-contained true -o "%PUB%"
 if errorlevel 1 goto failed
 echo [ΟΚ] Αρχεία στο: %PUB%
-echo ΠΡΟΣΟΧΗ: ο installer ελέγχει και κατεβάζει .NET 10 Runtime ακόμη και με self-contained έκδοση.
+echo ΠΡΟΣΟΧΗ: ο installer ελέγχει και κατεβάζει .NET 11 Runtime ακόμη και με self-contained έκδοση.
 exit /b 0
 
 :installer

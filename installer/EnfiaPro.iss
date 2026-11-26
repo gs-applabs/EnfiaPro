@@ -1,16 +1,16 @@
 ﻿; Inno Setup 6.5+ (https://jrsoftware.org/isinfo.php)
 ; Ο installer είναι ΕΞ ΟΛΟΚΛΗΡΟΥ στα ελληνικά (Greek.isl δίπλα σε αυτό το αρχείο).
-; Εγκαθιστά την εφαρμογή και ΚΑΤΕΒΑΖΕΙ/ΕΓΚΑΘΙΣΤΑ αυτόματα το Microsoft .NET 10 Desktop Runtime όταν:
-;   • δεν υπάρχει καμία έκδοση 10.x στο σύστημα, ή
-;   • υπάρχει νεότερη έκδοση 10.x από την εγκατεστημένη (ενημέρωση).
-; Αν δεν υπάρχει σύνδεση στο διαδίκτυο και το .NET 10 υπάρχει ήδη, η εγκατάσταση συνεχίζεται κανονικά.
+; Εγκαθιστά την εφαρμογή και ΚΑΤΕΒΑΖΕΙ/ΕΓΚΑΘΙΣΤΑ αυτόματα το Microsoft .NET 11 Desktop Runtime όταν:
+;   • δεν υπάρχει καμία έκδοση 11.x στο σύστημα, ή
+;   • υπάρχει νεότερη έκδοση 11.x από την εγκατεστημένη (ενημέρωση).
+; Αν δεν υπάρχει σύνδεση στο διαδίκτυο και το .NET 11 υπάρχει ήδη, η εγκατάσταση συνεχίζεται κανονικά.
 #define AppName "ΕΝΦΙΑ Pro"
 #define AppExe "EnfiaPro.exe"
 #ifndef AppVersion
-  #define AppVersion "3.0.2"
+  #define AppVersion "3.1.0"
 #endif
-; Η εφαρμογή απαιτεί ΑΠΟΚΛΕΙΣΤΙΚΑ .NET 10 (net10.0-windows).
-#define RuntimeMajor "10"
+; Η εφαρμογή απαιτεί ΑΠΟΚΛΕΙΣΤΙΚΑ .NET 11 (net11.0-windows).
+#define RuntimeMajor "11"
 #define RuntimeUrl "https://aka.ms/dotnet/" + RuntimeMajor + ".0/windowsdesktop-runtime-win-x64.exe"
 #define LatestUrl "https://builds.dotnet.microsoft.com/dotnet/WindowsDesktop/" + RuntimeMajor + ".0/latest.version"
 
@@ -70,8 +70,8 @@ const
 var
   Checked: Boolean;            // έχει γίνει ο έλεγχος .NET
   RuntimeNeeded: Boolean;      // απαιτείται εγκατάσταση/ενημέρωση
-  InstalledVer: String;        // μεγαλύτερη εγκατεστημένη 10.x ('' αν δεν υπάρχει)
-  LatestVer: String;           // τελευταία διαθέσιμη 10.x ('' αν δεν βρέθηκε/χωρίς δίκτυο)
+  InstalledVer: String;        // μεγαλύτερη εγκατεστημένη 11.x ('' αν δεν υπάρχει)
+  LatestVer: String;           // τελευταία διαθέσιμη 11.x ('' αν δεν βρέθηκε/χωρίς δίκτυο)
   RuntimeInfo: String;         // κείμενο για τη σελίδα «Έτοιμο για εγκατάσταση»
 
 // Σύγκριση εκδόσεων της μορφής 10.0.12: <0 αν A<B, 0 αν ίσες, >0 αν A>B
@@ -93,7 +93,7 @@ begin
   end;
 end;
 
-// Μεγαλύτερη εγκατεστημένη έκδοση Desktop Runtime με major = 10 (αγνοεί preview)
+// Μεγαλύτερη εγκατεστημένη έκδοση Desktop Runtime με major = 11 (αγνοεί preview)
 function HighestInstalled: String;
 var
   Names: TArrayOfString;
@@ -111,7 +111,7 @@ begin
     end;
 end;
 
-// Τελευταία διαθέσιμη έκδοση 10.x από τη Microsoft (κενό αν αποτύχει)
+// Τελευταία διαθέσιμη έκδοση 11.x από τη Microsoft (κενό αν αποτύχει)
 function FetchLatest: String;
 var
   Content: AnsiString;
@@ -183,7 +183,7 @@ begin
     WizardForm.StatusLabel.Caption := 'Λήψη Microsoft .NET Desktop Runtime…';
     DownloadTemporaryFile('{#RuntimeUrl}', RuntimeFile, '', @OnDownloadProgress);
   except
-    // Αν υπάρχει ήδη εγκατεστημένο .NET 10 (απλώς παλαιότερο), συνεχίζουμε· αλλιώς η εγκατάσταση δεν μπορεί να προχωρήσει.
+    // Αν υπάρχει ήδη εγκατεστημένο .NET 11 (απλώς παλαιότερο), συνεχίζουμε· αλλιώς η εγκατάσταση δεν μπορεί να προχωρήσει.
     if InstalledVer <> '' then Exit;
     Result := 'Δεν ήταν δυνατή η λήψη του Microsoft .NET Desktop Runtime {#RuntimeMajor}.' + #13#10 +
       'Ελέγξτε τη σύνδεσή σας στο διαδίκτυο ή εγκαταστήστε το χειροκίνητα από https://dotnet.microsoft.com/download/dotnet/{#RuntimeMajor}.0 και εκτελέστε ξανά την εγκατάσταση.' + #13#10#13#10 + GetExceptionMessage;

@@ -1,6 +1,8 @@
 <Application x:Class="EnfiaPro.App" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
              xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" StartupUri="MainWindow.xaml">
   <Application.Resources>
+    <ResourceDictionary>
+    <ResourceDictionary.MergedDictionaries><ResourceDictionary Source="Themes/opsis-ui6-light.xaml"/></ResourceDictionary.MergedDictionaries>
     <SolidColorBrush x:Key="BgBrush" Color="#F4F6F8"/><SolidColorBrush x:Key="CardBrush" Color="#FFFFFF"/>
     <SolidColorBrush x:Key="FgBrush" Color="#1B2430"/><SolidColorBrush x:Key="MutedBrush" Color="#4A5666"/><SolidColorBrush x:Key="AccentBrush" Color="#1F6F8B"/>
     <SolidColorBrush x:Key="SideBrush" Color="#16324A"/><SolidColorBrush x:Key="SideFgBrush" Color="#E8F0F6"/>
@@ -62,5 +64,6 @@
         </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
     </Style>
         <!-- Τα υπόλοιπα στοιχεία (TextBox, ComboBox, DataGrid, TabControl, ListBox, CheckBox, scrollbars) ακολουθούν το Fluent θέμα (ThemeMode) -->
+      </ResourceDictionary>
   </Application.Resources>
 </Application>

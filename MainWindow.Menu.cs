@@ -57,7 +57,7 @@ public partial class MainWindow
     void UpdateTotals()
     {
         if (TxtTotals == null) return;
-        decimal v = props.Sum(p => (decimal)(p.ObjectiveValue * p.OwnershipPct / 100.0)); int b = props.Count(p => p.Kind == EnfiaPro.Models.PropKind.Building), l = props.Count(p => p.Kind == EnfiaPro.Models.PropKind.Land), f = props.Count(p => p.Kind == EnfiaPro.Models.PropKind.Field);
+        decimal v = props.Sum(p => EnfiaPro.Services.Money.D(p.ObjectiveValue * p.OwnershipPct / 100.0)); int b = props.Count(p => p.Kind == EnfiaPro.Models.PropKind.Building), l = props.Count(p => p.Kind == EnfiaPro.Models.PropKind.Land), f = props.Count(p => p.Kind == EnfiaPro.Models.PropKind.Field);
         TxtTotals.Text = props.Count == 0 ? "" : $"{props.Count} ακίνητα ({b} κτίσματα, {l} οικόπεδα, {f} γήπεδα) · αξία {v:N0} €";
     }
     void MenuToggle_Click(object? s, RoutedEventArgs? e) => SetMenuVisible(MainMenu.Visibility != Visibility.Visible);

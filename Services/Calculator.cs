@@ -6,7 +6,11 @@ namespace EnfiaPro.Services;
 public static class Money
 {
     public static decimal R(decimal v) => Math.Round(v, 2, MidpointRounding.AwayFromZero);
-    public static decimal D(double v) => (decimal)v;
+    /// double → decimal με στρογγυλοποίηση σε 15 σημαντικά ψηφία. Στο .NET ≤10 το (decimal)double το έκανε μόνο του·
+    /// στο .NET 11 μετατρέπει ακριβώς (π.χ. 0,1 → 0,1000000000000000055…), οπότε το κάνουμε ρητά για ίδια αποτελέσματα.
+    public static decimal D(double v) => double.IsFinite(v)
+        ? decimal.Parse(v.ToString("G15", System.Globalization.CultureInfo.InvariantCulture), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture)
+        : (decimal)v;
 }
 
 public class EnfiaCalculator

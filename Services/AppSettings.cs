@@ -110,7 +110,7 @@ public static class ThemeService
         r["RowHeightValue"] = rowH; r["ButtonPad"] = pad;
         r["AppFontSize"] = s.FontSize;
 
-        // Fluent θέμα .NET 10: χρώματα/templates ΟΛΩΝ των controls + σκούρα γραμμή τίτλου
+        // Fluent θέμα .NET 10+: χρώματα/templates ΟΛΩΝ των controls + σκούρα γραμμή τίτλου
         var mode = s.Theme == "System" ? ThemeMode.System : d ? ThemeMode.Dark : ThemeMode.Light;
         Application.Current.ThemeMode = mode;
         foreach (Window w in Application.Current.Windows) w.ThemeMode = mode;
