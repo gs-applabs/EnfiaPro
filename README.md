@@ -3,7 +3,27 @@
 <p align="center"><b>Greek property taxation</b><br/>Υπολογισμοί φόρων ακινήτων με ιστορικούς κανόνες και τεκμηρίωση.</p>
 <p align="center"><a href="../../releases">Releases / Εκδόσεις</a> · <a href="../../issues">Issues</a> · <a href="../../actions">Builds / CI</a></p>
 
+
+## Product overview / Επισκόπηση προϊόντος
+
+Greek property taxation with date-aware rules, local data and documented legal sources. / Φορολογία ακινήτων με κανόνες ανά ημερομηνία και τεκμηριωμένες πηγές.
+
+| Area / Ενότητα | Capabilities / Δυνατότητες |
+|---|---|
+| **Property records / Ακίνητα** | E9 records, yearly comparison and Excel import/export / Ε9, σύγκριση ετών και Excel |
+| **Tax workflows / Φορολογία** | ENFIA, inheritance, gift and transfer taxes / ΕΝΦΙΑ, κληρονομιά, δωρεά και μεταβίβαση |
+| **Evidence / Τεκμηρίωση** | Calculation breakdown and legal rule references / Ανάλυση και παραπομπές στον νόμο |
+
+### Technical profile / Τεχνικά στοιχεία
+
+- **Platform / Πλατφόρμα:** Windows 10/11 x64 · WPF · .NET 11 Desktop Runtime.
+- **Status / Κατάσταση:** README documents v3.1.0; private development. Tax calculations require review against applicable law; no claim of official certification.
+- **Documentation / Τεκμηρίωση:** See the detailed scope, date coverage, license and workflow documentation below.
+- **Access / Πρόσβαση:** Private repository; no public distribution is implied. / Ιδιωτικό αποθετήριο, χωρίς δημόσια διάθεση.
+
 ---
+
+## Full documentation / Αναλυτική τεκμηρίωση
 
 <p align="center"><img src="Assets/app.png" width="96" alt="ΕΝΦΙΑ Pro"></p>
 
