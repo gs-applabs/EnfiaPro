@@ -1,3 +1,10 @@
+<p align="center"><img src="docs/gs-applabs-banner.svg" width="100%" alt="ENFIA Pro — GS App Labs"/></p>
+
+<p align="center"><b>Greek property taxation</b><br/>Υπολογισμοί φόρων ακινήτων με ιστορικούς κανόνες και τεκμηρίωση.</p>
+<p align="center"><a href="../../releases">Releases / Εκδόσεις</a> · <a href="../../issues">Issues</a> · <a href="../../actions">Builds / CI</a></p>
+
+---
+
 <p align="center"><img src="Assets/app.png" width="96" alt="ΕΝΦΙΑ Pro"></p>
 
 # ΕΝΦΙΑ Pro — Φόροι ακινήτων με τον νόμο της ημερομηνίας
