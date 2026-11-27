@@ -165,3 +165,9 @@ dotnet run --project EnfiaPro.csproj
 
 ## Άδεια / License
 All rights reserved (provisional text, see `Data/docs/license.txt`).
+
+
+## Current screenshot gallery / Νέα στιγμιότυπα
+
+[Browse application screenshots / Προβολή στιγμιοτύπων](docs/product-snapshots/README.md)
+
