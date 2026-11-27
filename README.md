@@ -4,6 +4,19 @@
 <p align="center"><a href="../../releases">Releases / Εκδόσεις</a> · <a href="../../issues">Issues</a> · <a href="../../actions">Builds / CI</a></p>
 
 
+## Current screenshot gallery / Νέα στιγμιότυπα
+
+<table>
+<tr>
+<td width="50%" valign="top"><a href="docs/product-snapshots/Light-dash.png"><img src="docs/product-snapshots/Light-dash.png" width="100%" alt="Property dashboard / Επισκόπηση ακινήτων"/></a><br/><sub>Property dashboard / Επισκόπηση ακινήτων</sub></td>
+<td width="50%" valign="top"><a href="docs/product-snapshots/Dark-inh.png"><img src="docs/product-snapshots/Dark-inh.png" width="100%" alt="Inheritance / Κληρονομιά"/></a><br/><sub>Inheritance / Κληρονομιά</sub></td>
+</tr>
+</table>
+
+**[Browse application screenshots / Προβολή στιγμιοτύπων](docs/product-snapshots/README.md)** · [Capture workflow / Μηχανισμός λήψης](../../actions/workflows/product-snapshots.yml)
+
+<sub>Empty demonstration folder, not tax advice. / Κενός δοκιμαστικός φάκελος, χωρίς φορολογικά στοιχεία πελατών.</sub>
+
 ## Product overview / Επισκόπηση προϊόντος
 
 Greek property taxation with date-aware rules, local data and documented legal sources. / Φορολογία ακινήτων με κανόνες ανά ημερομηνία και τεκμηριωμένες πηγές.
@@ -165,9 +178,3 @@ dotnet run --project EnfiaPro.csproj
 
 ## Άδεια / License
 All rights reserved (provisional text, see `Data/docs/license.txt`).
-
-
-## Current screenshot gallery / Νέα στιγμιότυπα
-
-[Browse application screenshots / Προβολή στιγμιοτύπων](docs/product-snapshots/README.md)
-
