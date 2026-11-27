@@ -1,23 +1,25 @@
 <p align="center"><img src="docs/gs-applabs-banner.svg" width="100%" alt="ENFIA Pro — GS App Labs"/></p>
 
+<p align="center"><b>PRIVATE DEVELOPMENT · ΙΔΙΩΤΙΚΗ ΑΝΑΠΤΥΞΗ</b><br/><sub>Prepared for a future launch only after explicit owner approval.</sub></p>
+
 <p align="center"><a href="docs/GS-APP-LABS-FAQ.md">Private FAQ / Συχνές ερωτήσεις</a> · <a href="../../issues/new/choose">Feedback / Προτάσεις</a></p>
 
 <p align="center"><b>Greek property taxation</b><br/>Υπολογισμοί φόρων ακινήτων με ιστορικούς κανόνες και τεκμηρίωση.</p>
 <p align="center"><a href="../../releases">Releases / Εκδόσεις</a> · <a href="../../issues">Issues</a> · <a href="../../actions">Builds / CI</a></p>
 
 
-## Current screenshot gallery / Νέα στιγμιότυπα
+## Product showcase / Παρουσίαση προϊόντος
 
 <table>
 <tr>
-<td width="50%" valign="top"><a href="docs/product-snapshots/Light-dash.png"><img src="docs/product-snapshots/Light-dash.png" width="100%" alt="Property dashboard / Επισκόπηση ακινήτων"/></a><br/><sub>Property dashboard / Επισκόπηση ακινήτων</sub></td>
-<td width="50%" valign="top"><a href="docs/product-snapshots/Dark-inh.png"><img src="docs/product-snapshots/Dark-inh.png" width="100%" alt="Inheritance / Κληρονομιά"/></a><br/><sub>Inheritance / Κληρονομιά</sub></td>
+<td width="50%" valign="top"><a href="docs/SHOWCASE.md"><img src="docs/product-snapshots/Light-dash.png" alt="Dashboard / Επισκόπηση · Light / Φωτεινό" width="100%"/></a><br/><sub>Dashboard / Επισκόπηση · Light / Φωτεινό</sub></td>
+<td width="50%" valign="top"><a href="docs/SHOWCASE.md"><img src="docs/product-snapshots/Dark-dash.png" alt="Dashboard / Επισκόπηση · Dark / Σκούρο" width="100%"/></a><br/><sub>Dashboard / Επισκόπηση · Dark / Σκούρο</sub></td>
 </tr>
 </table>
 
-**[Browse application screenshots / Προβολή στιγμιοτύπων](docs/product-snapshots/README.md)** · [Capture workflow / Μηχανισμός λήψης](../../actions/workflows/product-snapshots.yml)
+**[Explore the visual gallery / Εξερεύνηση της συλλογής (20)](docs/SHOWCASE.md)** · [Original snapshots / Αρχικά στιγμιότυπα](docs/product-snapshots/README.md)
 
-<sub>Empty demonstration folder, not tax advice. / Κενός δοκιμαστικός φάκελος, χωρίς φορολογικά στοιχεία πελατών.</sub>
+<sub>Actual WPF screens with empty demonstration records. Not a tax calculation validation, legal certification or advice. / Πραγματικές οθόνες χωρίς στοιχεία πελατών. Δεν αποτελούν πιστοποίηση φορολογικών υπολογισμών. Capture source: `205d599d32a3`. This preview may predate the current development branch.</sub>
 
 ## Product overview / Επισκόπηση προϊόντος
 
