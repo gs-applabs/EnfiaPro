@@ -1,4 +1,4 @@
-<p align="center"><img src="gs-applabs-banner.svg" width="100%" alt="ENFIA Pro"/></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="banner-dark.svg"/><source media="(prefers-color-scheme: light)" srcset="banner-light.svg"/><img src="banner-light.svg" alt="EnfiaPro" width="100%"/></picture></p>
 
 # Product showcase / Παρουσίαση προϊόντος
 
