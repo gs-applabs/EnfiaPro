@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/gs-applabs-banner.svg" width="100%" alt="ENFIA Pro — GS App Labs"/></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/banner-dark.svg"/><source media="(prefers-color-scheme: light)" srcset="docs/banner-light.svg"/><img src="docs/banner-light.svg" alt="EnfiaPro" width="100%"/></picture></p>
 
 <p align="center"><b>PRIVATE DEVELOPMENT · ΙΔΙΩΤΙΚΗ ΑΝΑΠΤΥΞΗ</b><br/><sub>Prepared for a future launch only after explicit owner approval.</sub></p>
 
@@ -10,12 +10,7 @@
 
 ## Product showcase / Παρουσίαση προϊόντος
 
-<table>
-<tr>
-<td width="50%" valign="top"><a href="docs/SHOWCASE.md"><img src="docs/product-snapshots/Light-dash.png" alt="Dashboard / Επισκόπηση · Light / Φωτεινό" width="100%"/></a><br/><sub>Dashboard / Επισκόπηση · Light / Φωτεινό</sub></td>
-<td width="50%" valign="top"><a href="docs/SHOWCASE.md"><img src="docs/product-snapshots/Dark-dash.png" alt="Dashboard / Επισκόπηση · Dark / Σκούρο" width="100%"/></a><br/><sub>Dashboard / Επισκόπηση · Dark / Σκούρο</sub></td>
-</tr>
-</table>
+<p align="center"><a href="docs/SHOWCASE.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/product-snapshots/Dark-dash.png"/><source media="(prefers-color-scheme: light)" srcset="docs/product-snapshots/Light-dash.png"/><img src="docs/product-snapshots/Light-dash.png" width="100%" alt="EnfiaPro — original theme-matched preview"/></picture></a><br/><sub>Original Light/Dark captures / Πραγματικές λήψεις και των δύο θεμάτων.</sub></p>
 
 **[Explore the visual gallery / Εξερεύνηση της συλλογής (20)](docs/SHOWCASE.md)** · [Original snapshots / Αρχικά στιγμιότυπα](docs/product-snapshots/README.md)
 
