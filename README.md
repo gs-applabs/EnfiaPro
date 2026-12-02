@@ -14,7 +14,7 @@
 
 ## Product showcase / Παρουσίαση προϊόντος
 
-<p align="center"><a href="docs/SHOWCASE.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/product-snapshots/Dark-dash.png"/><source media="(prefers-color-scheme: light)" srcset="docs/product-snapshots/Light-dash.png"/><img src="docs/product-snapshots/Light-dash.png" width="100%" alt="EnfiaPro — original theme-matched preview"/></picture></a><br/><sub>Original Light/Dark captures / Πραγματικές λήψεις και των δύο θεμάτων.</sub></p>
+<p align="center"><a href="docs/SHOWCASE.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/product-snapshots/Dark-dash.webp"/><source media="(prefers-color-scheme: light)" srcset="docs/product-snapshots/Light-dash.webp"/><img src="docs/product-snapshots/Light-dash.webp" width="100%" alt="EnfiaPro — original theme-matched preview"/></picture></a><br/><sub>Original Light/Dark captures / Πραγματικές λήψεις και των δύο θεμάτων.</sub></p>
 
 **[Explore the visual gallery / Εξερεύνηση της συλλογής (20)](docs/SHOWCASE.md)** · [Original snapshots / Αρχικά στιγμιότυπα](docs/product-snapshots/README.md)
 
@@ -62,7 +62,7 @@ Greek property taxation with date-aware rules, local data and documented legal s
 | **Γλώσσα** | Ελληνικά |
 | **Άδεια** | Με επιφύλαξη παντός δικαιώματος (προσωρινό κείμενο, βλ. `Data/docs/license.txt`) |
 
-![Αρχική](docs/img/dash-Light.png)
+![Αρχική](docs/img/dash-Light.webp)
 
 ## Ελληνικά
 
@@ -107,7 +107,7 @@ Greek property taxation with date-aware rules, local data and documented legal s
 
 | Κληρονομιά | Μεταβίβαση / ΦΜΑ | Βάση κανόνων |
 |---|---|---|
-| ![](docs/img/inh-Dark.png) | ![](docs/img/tx-Dark.png) | ![](docs/img/rules-Dark.png) |
+| ![](docs/img/inh-Dark.webp) | ![](docs/img/tx-Dark.webp) | ![](docs/img/rules-Dark.webp) |
 
 Όλες οι σελίδες υπάρχουν σε φωτεινό και σκούρο θέμα (`docs/img/*-Light.png`, `*-Dark.png`).
 

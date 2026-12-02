@@ -1,0 +1,208 @@
+{
+  "count": 33,
+  "png_bytes": 3195685,
+  "webp_bytes": 955988,
+  "source_commit": "70aabde9156d5305111ded88fcde5e6e11cd4e23",
+  "pixel_comparison": "exact RGBA equality",
+  "legacy_png_retained": true,
+  "files": [
+    {
+      "source": "docs/img/dash-Dark.png",
+      "webp": "docs/img/dash-Dark.webp",
+      "png_bytes": 99710,
+      "webp_bytes": 27214
+    },
+    {
+      "source": "docs/img/dash-Light.png",
+      "webp": "docs/img/dash-Light.webp",
+      "png_bytes": 95044,
+      "webp_bytes": 27202
+    },
+    {
+      "source": "docs/img/inh-Dark.png",
+      "webp": "docs/img/inh-Dark.webp",
+      "png_bytes": 82164,
+      "webp_bytes": 24798
+    },
+    {
+      "source": "docs/img/inh-Light.png",
+      "webp": "docs/img/inh-Light.webp",
+      "png_bytes": 82187,
+      "webp_bytes": 24524
+    },
+    {
+      "source": "docs/img/props-Dark.png",
+      "webp": "docs/img/props-Dark.webp",
+      "png_bytes": 109112,
+      "webp_bytes": 27004
+    },
+    {
+      "source": "docs/img/props-Light.png",
+      "webp": "docs/img/props-Light.webp",
+      "png_bytes": 103746,
+      "webp_bytes": 26828
+    },
+    {
+      "source": "docs/img/rules-Dark.png",
+      "webp": "docs/img/rules-Dark.webp",
+      "png_bytes": 239170,
+      "webp_bytes": 73832
+    },
+    {
+      "source": "docs/img/rules-Light.png",
+      "webp": "docs/img/rules-Light.webp",
+      "png_bytes": 228016,
+      "webp_bytes": 72904
+    },
+    {
+      "source": "docs/img/social-preview.png",
+      "webp": "docs/img/social-preview.webp",
+      "png_bytes": 102044,
+      "webp_bytes": 26700
+    },
+    {
+      "source": "docs/img/sources-Dark.png",
+      "webp": "docs/img/sources-Dark.webp",
+      "png_bytes": 202542,
+      "webp_bytes": 58278
+    },
+    {
+      "source": "docs/img/sources-Light.png",
+      "webp": "docs/img/sources-Light.webp",
+      "png_bytes": 200877,
+      "webp_bytes": 58444
+    },
+    {
+      "source": "docs/img/tx-Dark.png",
+      "webp": "docs/img/tx-Dark.webp",
+      "png_bytes": 103649,
+      "webp_bytes": 28806
+    },
+    {
+      "source": "docs/img/tx-Light.png",
+      "webp": "docs/img/tx-Light.webp",
+      "png_bytes": 102986,
+      "webp_bytes": 28830
+    },
+    {
+      "source": "docs/product-snapshots/Dark-ai.png",
+      "webp": "docs/product-snapshots/Dark-ai.webp",
+      "png_bytes": 37061,
+      "webp_bytes": 11916
+    },
+    {
+      "source": "docs/product-snapshots/Dark-dash.png",
+      "webp": "docs/product-snapshots/Dark-dash.webp",
+      "png_bytes": 57715,
+      "webp_bytes": 18090
+    },
+    {
+      "source": "docs/product-snapshots/Dark-don.png",
+      "webp": "docs/product-snapshots/Dark-don.webp",
+      "png_bytes": 75389,
+      "webp_bytes": 22910
+    },
+    {
+      "source": "docs/product-snapshots/Dark-e9y.png",
+      "webp": "docs/product-snapshots/Dark-e9y.webp",
+      "png_bytes": 51354,
+      "webp_bytes": 16404
+    },
+    {
+      "source": "docs/product-snapshots/Dark-enfia.png",
+      "webp": "docs/product-snapshots/Dark-enfia.webp",
+      "png_bytes": 53993,
+      "webp_bytes": 17326
+    },
+    {
+      "source": "docs/product-snapshots/Dark-inh.png",
+      "webp": "docs/product-snapshots/Dark-inh.webp",
+      "png_bytes": 57225,
+      "webp_bytes": 18670
+    },
+    {
+      "source": "docs/product-snapshots/Dark-props.png",
+      "webp": "docs/product-snapshots/Dark-props.webp",
+      "png_bytes": 56101,
+      "webp_bytes": 16646
+    },
+    {
+      "source": "docs/product-snapshots/Dark-rules.png",
+      "webp": "docs/product-snapshots/Dark-rules.webp",
+      "png_bytes": 76454,
+      "webp_bytes": 24402
+    },
+    {
+      "source": "docs/product-snapshots/Dark-sources.png",
+      "webp": "docs/product-snapshots/Dark-sources.webp",
+      "png_bytes": 191590,
+      "webp_bytes": 56428
+    },
+    {
+      "source": "docs/product-snapshots/Dark-tx.png",
+      "webp": "docs/product-snapshots/Dark-tx.webp",
+      "png_bytes": 71188,
+      "webp_bytes": 22710
+    },
+    {
+      "source": "docs/product-snapshots/Light-ai.png",
+      "webp": "docs/product-snapshots/Light-ai.webp",
+      "png_bytes": 37013,
+      "webp_bytes": 11808
+    },
+    {
+      "source": "docs/product-snapshots/Light-dash.png",
+      "webp": "docs/product-snapshots/Light-dash.webp",
+      "png_bytes": 55352,
+      "webp_bytes": 18082
+    },
+    {
+      "source": "docs/product-snapshots/Light-don.png",
+      "webp": "docs/product-snapshots/Light-don.webp",
+      "png_bytes": 74174,
+      "webp_bytes": 23128
+    },
+    {
+      "source": "docs/product-snapshots/Light-e9y.png",
+      "webp": "docs/product-snapshots/Light-e9y.webp",
+      "png_bytes": 51157,
+      "webp_bytes": 16506
+    },
+    {
+      "source": "docs/product-snapshots/Light-enfia.png",
+      "webp": "docs/product-snapshots/Light-enfia.webp",
+      "png_bytes": 53374,
+      "webp_bytes": 17068
+    },
+    {
+      "source": "docs/product-snapshots/Light-inh.png",
+      "webp": "docs/product-snapshots/Light-inh.webp",
+      "png_bytes": 57207,
+      "webp_bytes": 18674
+    },
+    {
+      "source": "docs/product-snapshots/Light-props.png",
+      "webp": "docs/product-snapshots/Light-props.webp",
+      "png_bytes": 54823,
+      "webp_bytes": 16294
+    },
+    {
+      "source": "docs/product-snapshots/Light-rules.png",
+      "webp": "docs/product-snapshots/Light-rules.webp",
+      "png_bytes": 74088,
+      "webp_bytes": 24212
+    },
+    {
+      "source": "docs/product-snapshots/Light-sources.png",
+      "webp": "docs/product-snapshots/Light-sources.webp",
+      "png_bytes": 189446,
+      "webp_bytes": 56650
+    },
+    {
+      "source": "docs/product-snapshots/Light-tx.png",
+      "webp": "docs/product-snapshots/Light-tx.webp",
+      "png_bytes": 69734,
+      "webp_bytes": 22700
+    }
+  ]
+}
