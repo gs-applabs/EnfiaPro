@@ -8,6 +8,10 @@
 <p align="center"><a href="../../releases">Releases / Εκδόσεις</a> · <a href="../../issues">Issues</a> · <a href="../../actions">Builds / CI</a></p>
 
 
+<p align="center"><a href="docs/PRODUCT-EL.md">Ελληνικά</a> · <a href="docs/PRODUCT-EN.md">English</a></p>
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/features-dark.svg"/><source media="(prefers-color-scheme: light)" srcset="docs/features-light.svg"/><img src="docs/features-light.svg" alt="Property records, Tax workflows, Legal references" width="100%"/></picture>
+
 ## Product showcase / Παρουσίαση προϊόντος
 
 <p align="center"><a href="docs/SHOWCASE.md"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/product-snapshots/Dark-dash.png"/><source media="(prefers-color-scheme: light)" srcset="docs/product-snapshots/Light-dash.png"/><img src="docs/product-snapshots/Light-dash.png" width="100%" alt="EnfiaPro — original theme-matched preview"/></picture></a><br/><sub>Original Light/Dark captures / Πραγματικές λήψεις και των δύο θεμάτων.</sub></p>
