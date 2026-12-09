@@ -12,8 +12,11 @@ public class ViewConstructionTests
     }
     [Fact] public void SharedWpfResources_LoadExactAssembly() => Build(() =>
     {
-        var light = new System.Windows.ResourceDictionary { Source = new Uri("pack://application:,,,/Opsis.UI.Wpf;component/Themes/opsis-ui6-light.xaml", UriKind.Absolute) };
-        var controls = new System.Windows.ResourceDictionary { Source = new Uri("pack://application:,,,/Opsis.UI.Wpf;component/Themes/Controls.xaml", UriKind.Absolute) };
+        // Testhost has no App.xaml startup. Initialize WPF's application resource
+        // infrastructure explicitly; do not rely on another test's execution order.
+        System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(System.Windows.Application).TypeHandle);
+        var light = (System.Windows.ResourceDictionary)System.Windows.Application.LoadComponent(new Uri("/Opsis.UI.Wpf;component/Themes/opsis-ui6-light.xaml", UriKind.Relative));
+        var controls = (System.Windows.ResourceDictionary)System.Windows.Application.LoadComponent(new Uri("/Opsis.UI.Wpf;component/Themes/Controls.xaml", UriKind.Relative));
         Assert.True(light.Count > 0 || light.MergedDictionaries.Count > 0);
         Assert.True(controls.Count > 0 || controls.MergedDictionaries.Count > 0);
         var shared = Assert.Single(AppDomain.CurrentDomain.GetAssemblies().Where(a => a.GetName().Name == "Opsis.UI.Wpf"));
