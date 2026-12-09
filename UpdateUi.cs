@@ -20,6 +20,7 @@ public static class UpdateUi
         {
             var source = sourceOverride ?? cfg.AppUpdateSource;
             if (!manual && (!cfg.AppUpdateAuto || string.IsNullOrWhiteSpace(source))) return;
+            if (manual && string.IsNullOrWhiteSpace(source)) source = AppUpdateService.OfficialSource;
             status?.Invoke("Έλεγχος ενημερώσεων…");
             var now = DateTime.UtcNow;
             var res = await Task.Run(() => AppUpdateService.CheckAsync(source, AppSettings.Version, cfg.AppUpdateSkipped, manual, cfg.AppUpdateLastCheckUtc, cfg.AppUpdateLastAttemptUtc, now));
@@ -42,7 +43,7 @@ public static class UpdateUi
         var choice = Prompt(owner, m);
         if (choice == UpdateChoice.Skip) { cfg.AppUpdateSkipped = m.Version; try { cfg.Save(); } catch { } return; }
         if (choice != UpdateChoice.InstallNow) return;
-        var cts = new CancellationTokenSource();
+        using var cts = new CancellationTokenSource();
         var pw = ProgressWindow(owner, cts, out var bar, out var label);
         pw.Show();
         VerifiedInstaller? v = null;
@@ -87,10 +88,14 @@ public static class UpdateUi
         win.SetResourceReference(Window.BackgroundProperty, "BgBrush"); win.SetResourceReference(Window.ForegroundProperty, "FgBrush");
         if (Application.Current != null) win.ThemeMode = Application.Current.ThemeMode;
         var dock = new DockPanel { Margin = new Thickness(20, 18, 20, 16), LastChildFill = true };
-        var bar = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0) };
+        var bar = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0) };
         DockPanel.SetDock(bar, Dock.Bottom); dock.Children.Add(bar);
         void Add(string t, UpdateChoice c, bool def = false) { var b = new Button { Content = t, MinWidth = 90, Margin = new Thickness(8, 0, 0, 0), IsDefault = def }; b.Click += (_, _) => { choice = c; win.Close(); }; bar.Children.Add(b); }
-        Add("Εγκατάσταση τώρα", UpdateChoice.InstallNow, true); Add("Αργότερα", UpdateChoice.Later); Add("Παράλειψη αυτής της έκδοσης", UpdateChoice.Skip);
+        Add("Λήψη και εγκατάσταση", UpdateChoice.InstallNow, true); Add("Αργότερα", UpdateChoice.Later); Add("Παράλειψη αυτής της έκδοσης", UpdateChoice.Skip);
+        var notesButton = new Button { Content = "Τι νέο υπάρχει", Margin = new Thickness(8,0,0,0) };
+        notesButton.Click += (_,_) => Dlg.Show(string.IsNullOrWhiteSpace(m.Notes) ? "Δεν υπάρχουν σημειώσεις έκδοσης." : m.Notes,
+            "Τι νέο υπάρχει", MessageBoxButton.OK, MessageBoxImage.Information);
+        bar.Children.Add(notesButton);
         var sp = new StackPanel();
         sp.Children.Add(new TextBlock { Text = $"Διαθέσιμη έκδοση {m.Version} (τρέχουσα {AppSettings.Version})", FontWeight = FontWeights.SemiBold, FontSize = 16, TextWrapping = TextWrapping.Wrap });
         if (m.Notes != "")
