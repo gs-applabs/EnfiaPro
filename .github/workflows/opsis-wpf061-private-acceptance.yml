@@ -1,8 +1,7 @@
-name: Private WPF 0.6.1 exact public candidate acceptance
+name: ENFIA development WPF exact public candidate acceptance
 on:
   push:
     branches: ['integration/opsis-wpf061-net11']
-    paths: ['.opsis/wpf061-candidate-lock.json']
   workflow_dispatch:
 permissions:
   contents: read
