@@ -12,8 +12,8 @@ public class ViewConstructionTests
     }
     [Fact] public void SharedWpfResources_LoadExactAssembly() => Build(() =>
     {
-        var light = new System.Windows.ResourceDictionary { Source = new Uri("/Opsis.UI.Wpf;component/Themes/opsis-ui6-light.xaml", UriKind.Relative) };
-        var controls = new System.Windows.ResourceDictionary { Source = new Uri("/Opsis.UI.Wpf;component/Themes/Controls.xaml", UriKind.Relative) };
+        var light = new System.Windows.ResourceDictionary { Source = new Uri("pack://application:,,,/Opsis.UI.Wpf;component/Themes/opsis-ui6-light.xaml", UriKind.Absolute) };
+        var controls = new System.Windows.ResourceDictionary { Source = new Uri("pack://application:,,,/Opsis.UI.Wpf;component/Themes/Controls.xaml", UriKind.Absolute) };
         Assert.True(light.Count > 0 || light.MergedDictionaries.Count > 0);
         Assert.True(controls.Count > 0 || controls.MergedDictionaries.Count > 0);
         var shared = Assert.Single(AppDomain.CurrentDomain.GetAssemblies().Where(a => a.GetName().Name == "Opsis.UI.Wpf"));
