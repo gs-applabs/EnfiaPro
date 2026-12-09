@@ -305,36 +305,103 @@ public static class RulesRepository
 
     /// manifest: {"version":"2026.2","url":"https://.../rules.json","sha256":"..."}
     /// Δεν υπάρχει επίσημο API ΑΑΔΕ για συντελεστές· το manifest το συντηρεί ο φορέας μετά από έλεγχο ΦΕΚ.
+    private static readonly object UpdateCommitLock = new();
+
     public static async Task<string> TryUpdateAsync(string manifestUrl, Rules cur)
     {
-        if (!IsHttpsUrl(manifestUrl)) return "Το manifest πρέπει να είναι διεύθυνση https://. Δεν έγινε ενημέρωση.";
-        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
-        var m = JsonDocument.Parse(await http.GetStringAsync(manifestUrl)).RootElement;
-        var ver = m.GetProperty("version").GetString()!;
-        if (string.CompareOrdinal(ver, cur.Version) <= 0) return $"Η βάση είναι ενημερωμένη ({cur.Version}).";
-        var rulesUrl = m.GetProperty("url").GetString();
-        if (!IsHttpsUrl(rulesUrl)) return "Το αρχείο κανόνων του manifest πρέπει να είναι διεύθυνση https://. Δεν έγινε ενημέρωση.";
-        var bytes = await http.GetByteArrayAsync(rulesUrl!);
-        if (bytes.Length > MaxRulesBytes) return "Το αρχείο κανόνων είναι υπερβολικά μεγάλο. Δεν έγινε ενημέρωση.";
-        if (!Convert.ToHexString(SHA256.HashData(bytes)).Equals(m.GetProperty("sha256").GetString(), StringComparison.OrdinalIgnoreCase))
-            return "Αποτυχία ελέγχου SHA256. Δεν έγινε ενημέρωση.";
-        // Επικύρωση: έγκυρο αρχείο κανόνων (όχι «null») με έκδοση ίδια με του manifest
-        var parsed = JsonSerializer.Deserialize<Rules>(bytes, Opt);
-        if (parsed == null || !string.Equals(parsed.Version, ver, StringComparison.Ordinal))
-            return "Το αρχείο κανόνων δεν ταιριάζει με το manifest (έκδοση). Δεν έγινε ενημέρωση.";
-        Directory.CreateDirectory(Path.GetDirectoryName(UserFile)!);
-        // Ατομική εγγραφή: προσωρινό αρχείο + αντικατάσταση, ώστε διακοπή να μην αφήνει μισό rules.json
-        var tmp = UserFile + ".tmp";
-        File.WriteAllBytes(tmp, bytes);
-        File.Move(tmp, UserFile, overwrite: true);
-        return $"Ενημερώθηκε στην έκδοση {ver}. Επανυπολογίστε.";
+        // Do not follow redirects: an initially HTTPS URL must never cause an
+        // unverified request to another scheme or authority.
+        using var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false });
+        return await TryUpdateAsync(manifestUrl, cur, http);
     }
 
-    /// Μέγιστο μέγεθος αρχείου κανόνων που δέχεται η αυτόματη ενημέρωση.
+    internal static async Task<string> TryUpdateAsync(string manifestUrl, Rules cur, HttpClient http)
+    {
+        if (!IsHttpsUrl(manifestUrl)) return "Το manifest πρέπει να είναι διεύθυνση https://. Δεν έγινε ενημέρωση.";
+        // ResponseHeadersRead does not cover body reads with HttpClient.Timeout.
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        try
+        {
+            using var document = JsonDocument.Parse(await ReadBoundedAsync(http, manifestUrl, MaxManifestBytes, deadline.Token));
+            var m = document.RootElement;
+            if (m.ValueKind != JsonValueKind.Object ||
+                !m.TryGetProperty("version", out var version) || version.ValueKind != JsonValueKind.String ||
+                !m.TryGetProperty("url", out var url) || url.ValueKind != JsonValueKind.String ||
+                !m.TryGetProperty("sha256", out var sha) || sha.ValueKind != JsonValueKind.String)
+                return "Μη έγκυρο manifest. Δεν έγινε ενημέρωση.";
+            var ver = version.GetString()!;
+            var expected = sha.GetString()!;
+            if (string.IsNullOrWhiteSpace(ver) || expected.Length != 64 || !expected.All(Uri.IsHexDigit))
+                return "Μη έγκυρη έκδοση ή SHA256. Δεν έγινε ενημέρωση.";
+            if (string.CompareOrdinal(ver, cur.Version) <= 0) return $"Η βάση είναι ενημερωμένη ({cur.Version}).";
+            var rulesUrl = url.GetString();
+            if (!IsHttpsUrl(rulesUrl)) return "Το αρχείο κανόνων του manifest πρέπει να είναι διεύθυνση https://. Δεν έγινε ενημέρωση.";
+            var bytes = await ReadBoundedAsync(http, rulesUrl!, MaxRulesBytes, deadline.Token);
+            if (!Convert.ToHexString(SHA256.HashData(bytes)).Equals(expected, StringComparison.OrdinalIgnoreCase))
+                return "Αποτυχία ελέγχου SHA256. Δεν έγινε ενημέρωση.";
+            var parsed = JsonSerializer.Deserialize<Rules>(bytes, Opt);
+            if (parsed == null || !string.Equals(parsed.Version, ver, StringComparison.Ordinal))
+                return "Το αρχείο κανόνων δεν ταιριάζει με το manifest (έκδοση). Δεν έγινε ενημέρωση.";
+
+            lock (UpdateCommitLock)
+            {
+                deadline.Token.ThrowIfCancellationRequested();
+                var target = UserPath;
+                // Concurrent downloads cannot overwrite a newer completed update.
+                var activeVersion = VersionOf(ActivePath());
+                if (string.CompareOrdinal(ver, activeVersion) <= 0)
+                    return $"Η βάση είναι ενημερωμένη ({activeVersion}).";
+                Directory.CreateDirectory(Path.GetDirectoryName(Path.GetFullPath(target))!);
+                var tmp = target + "." + Guid.NewGuid().ToString("N") + ".tmp";
+                try
+                {
+                    using (var stream = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                    {
+                        stream.Write(bytes);
+                        stream.Flush(flushToDisk: true);
+                    }
+                    File.Move(tmp, target, overwrite: true);
+                }
+                finally
+                {
+                    if (File.Exists(tmp)) File.Delete(tmp);
+                }
+            }
+            return $"Ενημερώθηκε στην έκδοση {ver}. Επανυπολογίστε.";
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or JsonException or OperationCanceledException or UnauthorizedAccessException)
+        {
+            return "Αποτυχία ασφαλούς λήψης ή επικύρωσης κανόνων. Δεν έγινε ενημέρωση.";
+        }
+    }
+
+    internal static async Task<byte[]> ReadBoundedAsync(HttpClient http, string url, int limit, CancellationToken ct)
+    {
+        if (!IsHttpsUrl(url) || limit <= 0) throw new IOException("Invalid download request.");
+        using var response = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
+        response.EnsureSuccessStatusCode();
+        if (response.Content.Headers.ContentLength is long length && length > limit)
+            throw new IOException("Response exceeds size limit.");
+        using var input = await response.Content.ReadAsStreamAsync(ct);
+        using var output = new MemoryStream();
+        var buffer = new byte[8192];
+        while (true)
+        {
+            int read = await input.ReadAsync(buffer.AsMemory(0, buffer.Length), ct);
+            if (read == 0) break;
+            if (output.Length + read > limit) throw new IOException("Response exceeds size limit.");
+            output.Write(buffer, 0, read);
+        }
+        return output.ToArray();
+    }
+
+    public const int MaxManifestBytes = 64 * 1024;
     public const int MaxRulesBytes = 10 * 1024 * 1024;
 
-    /// Δέχεται μόνο απόλυτες διευθύνσεις https://.
-    public static bool IsHttpsUrl(string? url) => Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme == Uri.UriSchemeHttps;
+    /// Δέχεται μόνο απόλυτες διευθύνσεις https:// χωρίς ενσωματωμένα διαπιστευτήρια.
+    public static bool IsHttpsUrl(string? url) => Uri.TryCreate(url, UriKind.Absolute, out var u)
+        && u.Scheme == Uri.UriSchemeHttps && !string.IsNullOrEmpty(u.Host) && string.IsNullOrEmpty(u.UserInfo);
+
 }
 
 public class LowIncomeStep
