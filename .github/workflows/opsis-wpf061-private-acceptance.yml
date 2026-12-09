@@ -40,7 +40,7 @@ jobs:
           if ([Reflection.AssemblyName]::GetAssemblyName($dll).Name -ne 'Opsis.UI.Wpf' -or [Reflection.AssemblyName]::GetAssemblyName($dll).Version.ToString() -ne '0.6.1.0') { throw 'Wrong WPF assembly identity' }
           [IO.File]::AppendAllText($env:GITHUB_ENV, "OPSIS_WPF_DLL=$dll`nOPSIS_WPF_EXPECTED=$($lock.dllSha256)`n", (New-Object Text.UTF8Encoding($false)))
           New-Item -ItemType Directory -Force integration-evidence | Out-Null
-      - name: Build exact private application source and verify deployed DLL
+      - name: Build exact application source and verify deployed DLL
         shell: powershell
         run: |
           dotnet build 'EnfiaPro.csproj' -c Release "-p:OpsisWpfDll=$env:OPSIS_WPF_DLL" -p:OpsisWpfCertification=true "-p:OpsisWpfExpectedSha256=$env:OPSIS_WPF_EXPECTED" -m:1 --nologo
@@ -66,6 +66,6 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: wpf061-private-acceptance
+          name: wpf061-enfia-acceptance
           path: integration-evidence/
           if-no-files-found: warn

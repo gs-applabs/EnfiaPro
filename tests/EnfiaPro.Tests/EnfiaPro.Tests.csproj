@@ -5,10 +5,13 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
+    <UseWPF>true</UseWPF>
+    <OpsisWpfDll Condition="'$(OpsisWpfDll)' == ''">$(MSBuildProjectDirectory)/../../libs/Opsis.UI.Wpf.dll</OpsisWpfDll>
   </PropertyGroup>
 
   <ItemGroup>
     <ProjectReference Include="..\..\EnfiaPro.csproj" />
+    <Reference Include="$(OpsisWpfDll)"><HintPath>$(OpsisWpfDll)</HintPath><Private>true</Private></Reference>
   </ItemGroup>
 
   <ItemGroup>
@@ -22,4 +25,10 @@
     <Using Include="Xunit" />
   </ItemGroup>
 
+  <Target Name="VerifyTestWpfPayload" AfterTargets="Build" Condition="'$(DesignTimeBuild)' != 'true'">
+    <Error Condition="!Exists('$(TargetDir)Opsis.UI.Wpf.dll')" Text="Missing WPF library from actual test host." />
+    <GetFileHash Files="$(OpsisWpfDll)" Algorithm="SHA256"><Output TaskParameter="Hash" PropertyName="_ExpectedTestWpfHash"/></GetFileHash>
+    <GetFileHash Files="$(TargetDir)Opsis.UI.Wpf.dll" Algorithm="SHA256"><Output TaskParameter="Hash" PropertyName="_ActualTestWpfHash"/></GetFileHash>
+    <Error Condition="'$(_ExpectedTestWpfHash)' != '$(_ActualTestWpfHash)'" Text="Test host WPF DLL differs from requested reference." />
+  </Target>
 </Project>

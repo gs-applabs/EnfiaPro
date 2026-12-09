@@ -10,6 +10,23 @@ public class ViewConstructionTests
         var t = new Thread(() => { try { make(); } catch (Exception e) { ex = e; } }); t.SetApartmentState(ApartmentState.STA); t.Start(); t.Join();
         Assert.True(ex == null, ex?.ToString());
     }
+    [Fact] public void SharedWpfResources_LoadExactAssembly() => Build(() =>
+    {
+        var light = new System.Windows.ResourceDictionary { Source = new Uri("/Opsis.UI.Wpf;component/Themes/opsis-ui6-light.xaml", UriKind.Relative) };
+        var controls = new System.Windows.ResourceDictionary { Source = new Uri("/Opsis.UI.Wpf;component/Themes/Controls.xaml", UriKind.Relative) };
+        Assert.True(light.Count > 0 || light.MergedDictionaries.Count > 0);
+        Assert.True(controls.Count > 0 || controls.MergedDictionaries.Count > 0);
+        var shared = Assert.Single(AppDomain.CurrentDomain.GetAssemblies().Where(a => a.GetName().Name == "Opsis.UI.Wpf"));
+        Assert.Equal("0.6.1.0", shared.GetName().Version!.ToString());
+        var expected = Environment.GetEnvironmentVariable("OPSIS_WPF_EXPECTED");
+        if (!string.IsNullOrEmpty(expected))
+        {
+            using var stream = System.IO.File.OpenRead(shared.Location);
+            var actual = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(stream));
+            Assert.True(string.Equals(expected, actual, StringComparison.OrdinalIgnoreCase), "Actual loaded shared WPF DLL hash differs.");
+        }
+        return controls;
+    });
     [Fact] public void DonationView_Constructs() => Build(() => new EnfiaPro.DonationView(T.Rules()));
     [Fact] public void InheritanceView_Constructs() => Build(() => new EnfiaPro.InheritanceView(T.Rules(), new System.Collections.ObjectModel.ObservableCollection<EnfiaPro.Models.PropertyItem>()));
     [Fact] public void InheritanceWizard_Constructs() => Build(() => new EnfiaPro.InheritanceWizard("01/01/2026"));
