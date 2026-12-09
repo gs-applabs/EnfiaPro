@@ -42,7 +42,7 @@ public static class UpdateUi
     {
         var choice = Prompt(owner, m);
         if (choice == UpdateChoice.Skip) { cfg.AppUpdateSkipped = m.Version; try { cfg.Save(); } catch { } return; }
-        if (choice != UpdateChoice.InstallNow) return;
+        if (choice != UpdateChoice.InstallNow || !m.CanInstall) return;
         using var cts = new CancellationTokenSource();
         var pw = ProgressWindow(owner, cts, out var bar, out var label);
         pw.Show();
@@ -91,10 +91,19 @@ public static class UpdateUi
         var bar = new WrapPanel { HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 16, 0, 0) };
         DockPanel.SetDock(bar, Dock.Bottom); dock.Children.Add(bar);
         void Add(string t, UpdateChoice c, bool def = false) { var b = new Button { Content = t, MinWidth = 90, Margin = new Thickness(8, 0, 0, 0), IsDefault = def }; b.Click += (_, _) => { choice = c; win.Close(); }; bar.Children.Add(b); }
-        Add("Λήψη και εγκατάσταση", UpdateChoice.InstallNow, true); Add("Αργότερα", UpdateChoice.Later); Add("Παράλειψη αυτής της έκδοσης", UpdateChoice.Skip);
+        if (m.CanInstall) Add("Λήψη και εγκατάσταση", UpdateChoice.InstallNow);
+        Add("Αργότερα", UpdateChoice.Later, true); Add("Παράλειψη αυτής της έκδοσης", UpdateChoice.Skip);
         var notesButton = new Button { Content = "Τι νέο υπάρχει", Margin = new Thickness(8,0,0,0) };
-        notesButton.Click += (_,_) => Dlg.Show(string.IsNullOrWhiteSpace(m.Notes) ? "Δεν υπάρχουν σημειώσεις έκδοσης." : m.Notes,
-            "Τι νέο υπάρχει", MessageBoxButton.OK, MessageBoxImage.Information);
+        notesButton.Click += (_,_) =>
+        {
+            if (m.OfficialReleasePage != null)
+            {
+                try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(m.OfficialReleasePage) { UseShellExecute = true })?.Dispose(); }
+                catch (Exception ex) { Dlg.Show(ex.Message, "Τι νέο υπάρχει", MessageBoxButton.OK, MessageBoxImage.Warning); }
+            }
+            else Dlg.Show(string.IsNullOrWhiteSpace(m.Notes) ? "Δεν υπάρχουν σημειώσεις έκδοσης." : m.Notes,
+                "Τι νέο υπάρχει", MessageBoxButton.OK, MessageBoxImage.Information);
+        };
         bar.Children.Add(notesButton);
         var sp = new StackPanel();
         sp.Children.Add(new TextBlock { Text = $"Διαθέσιμη έκδοση {m.Version} (τρέχουσα {AppSettings.Version})", FontWeight = FontWeights.SemiBold, FontSize = 16, TextWrapping = TextWrapping.Wrap });
@@ -103,7 +112,7 @@ public static class UpdateUi
             var notes = new TextBlock { Text = m.Notes, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 10, 0, 0) };
             sp.Children.Add(new ScrollViewer { Content = notes, MaxHeight = 280, VerticalScrollBarVisibility = ScrollBarVisibility.Auto });
         }
-        var info = new TextBlock { Text = "Η λήψη ελέγχεται με SHA-256 πριν εκτελεστεί οτιδήποτε.", Margin = new Thickness(0, 10, 0, 0), TextWrapping = TextWrapping.Wrap };
+        var info = new TextBlock { Text = m.CanInstall ? "Η λήψη ελέγχεται με SHA-256 πριν εκτελεστεί οτιδήποτε." : "Δεν υπάρχει επαληθευμένος installer. Διατίθενται μόνο οι επίσημες σημειώσεις έκδοσης.", Margin = new Thickness(0, 10, 0, 0), TextWrapping = TextWrapping.Wrap };
         info.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush"); sp.Children.Add(info);
         dock.Children.Add(sp); win.Content = dock;
         win.ShowDialog();

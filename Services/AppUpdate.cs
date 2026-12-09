@@ -17,7 +17,11 @@ namespace EnfiaPro.Services;
 /// Δεν χρησιμοποιείται PowerShell, ούτε -ExecutionPolicy Bypass· τον installer τον ξεκινά η ίδια η εφαρμογή.
 public enum UpdateStatus { NotConfigured, Throttled, UpToDate, Available, SkippedByUser, Error }
 
-public record UpdateManifest(string Version, string Url, string Sha256, string Notes);
+public record UpdateManifest(string Version, string Url, string Sha256, string Notes)
+{
+    public string? OfficialReleasePage { get; init; }
+    public bool CanInstall => OfficialReleasePage == null || (!string.IsNullOrEmpty(Url) && Regex.IsMatch(Sha256, @"\A[0-9a-fA-F]{64}\z"));
+}
 public record UpdateCheckResult(UpdateStatus Status, string Message, UpdateManifest? Manifest = null);
 
 public class UpdateException : Exception { public UpdateException(string m, Exception? inner = null) : base(m, inner) { } }
@@ -106,31 +110,45 @@ public static class AppUpdateService
         {
             using var doc = JsonDocument.Parse(json);
             var root = doc.RootElement;
+            RejectDuplicateProperties(root);
             if (root.ValueKind != JsonValueKind.Object ||
                 root.GetProperty("draft").ValueKind != JsonValueKind.False ||
                 root.GetProperty("prerelease").ValueKind != JsonValueKind.False)
                 throw new UpdateException("Μη σταθερή έκδοση.");
             var tag = root.GetProperty("tag_name").GetString() ?? "";
             var version = ParseVersion(tag) ?? throw new UpdateException("Μη έγκυρη έκδοση.");
+            if (tag != "v" + version.ToString(3) && tag != version.ToString(3))
+                throw new UpdateException("Μη κανονική ετικέτα έκδοσης.");
             var name = $"EnfiaPro-Setup-{version.ToString(3)}.exe";
             var expectedUrl = $"https://github.com/gs-applabs/EnfiaPro/releases/download/{Uri.EscapeDataString(tag)}/{name}";
             var assets = root.GetProperty("assets");
             if (assets.ValueKind != JsonValueKind.Array || assets.GetArrayLength() > 200)
                 throw new UpdateException("Μη έγκυρα πακέτα έκδοσης.");
+            foreach (var item in assets.EnumerateArray()) RejectDuplicateProperties(item);
             var matches = assets.EnumerateArray().Where(a => a.GetProperty("name").GetString() == name).ToArray();
-            if (matches.Length != 1) throw new UpdateException("Δεν υπάρχει μοναδικός επίσημος installer.");
+            var notes = root.TryGetProperty("body", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() ?? "" : "";
+            var page = $"https://github.com/gs-applabs/EnfiaPro/releases/tag/{Uri.EscapeDataString(tag)}";
+            var fallback = new UpdateManifest(version.ToString(3), "", "", notes) { OfficialReleasePage = page };
+            if (matches.Length != 1) return fallback;
             var asset = matches[0];
             if (asset.GetProperty("browser_download_url").GetString() != expectedUrl ||
                 !asset.GetProperty("size").TryGetInt64(out long size) || size <= 0 || size > MaxInstallerBytes)
-                throw new UpdateException("Μη έγκυρος επίσημος installer.");
+                return fallback;
             string? digest = asset.TryGetProperty("digest", out var d) && d.ValueKind == JsonValueKind.String ? d.GetString() : null;
             if (digest == null || !Regex.IsMatch(digest, @"\Asha256:[0-9a-fA-F]{64}\z"))
-                throw new UpdateException("Δεν υπάρχει επαληθεύσιμο SHA-256.");
-            string notes = root.TryGetProperty("body", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() ?? "" : "";
-            return new UpdateManifest(version.ToString(3), expectedUrl, digest[7..].ToLowerInvariant(), notes);
+                return fallback;
+            return new UpdateManifest(version.ToString(3), expectedUrl, digest[7..].ToLowerInvariant(), notes) { OfficialReleasePage = page };
         }
         catch (Exception ex) when (ex is JsonException or InvalidOperationException or KeyNotFoundException or ArgumentException)
         { throw new UpdateException("Μη έγκυρη απάντηση GitHub.", ex); }
+    }
+
+    static void RejectDuplicateProperties(JsonElement element)
+    {
+        if (element.ValueKind != JsonValueKind.Object) throw new UpdateException("Μη έγκυρα μεταδεδομένα.");
+        var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var p in element.EnumerateObject())
+            if (!keys.Add(p.Name)) throw new UpdateException("Διπλό πεδίο μεταδεδομένων.");
     }
 
     /// Επιτρέπεται: https://… (ή http loopback), και — μόνο όταν η πηγή είναι τοπική/κοινόχρηστη — τοπική διαδρομή. Remote πηγή ΔΕΝ μπορεί να δείξει σε τοπικό αρχείο.
@@ -234,6 +252,7 @@ public static class AppUpdateService
     /// Κατεβάζει τον installer σε προσωρινό φάκελο, ελέγχει SHA-256 και υπογραφή. Σε οποιαδήποτε αποτυχία το αρχείο διαγράφεται και δεν επιστρέφεται τίποτα εκτελέσιμο.
     public static async Task<VerifiedInstaller> DownloadAndVerifyAsync(UpdateManifest m, IProgress<int>? progress = null, CancellationToken ct = default)
     {
+        if (!m.CanInstall) throw new UpdateException("Δεν υπάρχει επαληθεύσιμο SHA-256 επίσημου installer.");
         var remote = m.Url.StartsWith("http", StringComparison.OrdinalIgnoreCase);
         var expected = await ExpectedHashAsync(m, remote, ct);
         Directory.CreateDirectory(UpdateDir);

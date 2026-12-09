@@ -40,6 +40,38 @@ public class AppUpdateTests : IDisposable
     static Task<UpdateCheckResult> Check(string src, string cur = "3.0.0", string? skipped = null, bool manual = true, DateTime? ok = null, DateTime? att = null)
         => AppUpdateService.CheckAsync(src, cur, skipped, manual, ok ?? DateTime.MinValue, att ?? DateTime.MinValue, DateTime.UtcNow);
 
+    static string Official(string url, string digest) => System.Text.Json.JsonSerializer.Serialize(new
+    {
+        draft = false, prerelease = false, tag_name = "v3.2.0", body = "notes",
+        assets = new[] { new { name = "EnfiaPro-Setup-3.2.0.exe", browser_download_url = url, size = 1234, digest } }
+    });
+
+    [Fact]
+    public void OfficialRelease_ExactInstallerAndDigestRequired()
+    {
+        const string url = "https://github.com/gs-applabs/EnfiaPro/releases/download/v3.2.0/EnfiaPro-Setup-3.2.0.exe";
+        string digest = "sha256:" + new string('a',64);
+        var good = AppUpdateService.ParseOfficialRelease(Official(url,digest));
+        Assert.True(good.CanInstall);
+        Assert.Equal(url,good.Url);
+        Assert.Equal("https://github.com/gs-applabs/EnfiaPro/releases/tag/v3.2.0",good.OfficialReleasePage);
+        foreach (var bad in new[] { Official(url,""), Official(url.Replace("v3.2.0","v3.1.0"),digest), Official(url+"?other=1",digest) })
+        {
+            var offer = AppUpdateService.ParseOfficialRelease(bad);
+            Assert.False(offer.CanInstall);
+            Assert.Equal("",offer.Url);
+            Assert.Equal(good.OfficialReleasePage,offer.OfficialReleasePage);
+        }
+    }
+
+    [Fact]
+    public void OfficialRelease_DuplicateMetadataRefused()
+    {
+        const string url = "https://github.com/gs-applabs/EnfiaPro/releases/download/v3.2.0/EnfiaPro-Setup-3.2.0.exe";
+        var json = Official(url,"sha256:"+new string('a',64));
+        Assert.Throws<UpdateException>(() => AppUpdateService.ParseOfficialRelease(json.Replace("\"draft\":false","\"draft\":true,\"draft\":false")));
+    }
+
     // ---------- πηγή ----------
     [Fact] public void Source_Empty_IsNotConfigured() => Assert.Equal(AppUpdateService.SourceKind.None, AppUpdateService.Classify("  ", out _));
     [Theory] [InlineData("http://example.com/m.json")] [InlineData("ftp://example.com/m.json")] [InlineData("manifest.json")] [InlineData("javascript:alert(1)")]
