@@ -44,6 +44,11 @@ public class E9YearsView : UserControl
         var root = new Grid { Margin = new Thickness(0) }; root.ColumnDefinitions.Add(new ColumnDefinition());
 
         list.ItemsSource = years; list.SelectionChanged += (_, _) => ShowSelected();
+        System.Windows.Automation.AutomationProperties.SetName(list,"Επιλογή έτους δήλωσης Ε9");
+        System.Windows.Automation.AutomationProperties.SetName(grid,"Γραμμές ακινήτων επιλεγμένης δήλωσης Ε9");
+        System.Windows.Automation.AutomationProperties.SetName(info,"Στοιχεία επιλεγμένης δήλωσης");
+        System.Windows.Automation.AutomationProperties.SetLiveSetting(info,System.Windows.Automation.AutomationLiveSetting.Polite);
+
 
         // δεξιά: πληροφορίες, ενέργειες, γραμμές
         var right = new DockPanel();
@@ -75,11 +80,17 @@ public class E9YearsView : UserControl
     E9Declaration? Sel => list.SelectedItem as E9Declaration;
     void Warn(string m) => Dlg.Show(m, "ΕΝΦΙΑ Pro", MessageBoxButton.OK, MessageBoxImage.Information);
 
+    internal static string MaskAfm(string? value) => string.IsNullOrEmpty(value) ? "" :
+        value.Length == 9 && value.All(char.IsAsciiDigit) ? "•••••••" + value[^2..] : "•••••••••";
+
+    bool ConfirmClipboard() => Dlg.Show("Τα στοιχεία ακινήτων μπορεί να περιέχουν προσωπικά δεδομένα. Η αντιγραφή στο πρόχειρο μπορεί να τα καταστήσει διαθέσιμα σε άλλες εφαρμογές ή στο ιστορικό του προχείρου. Συνέχεια;",
+        "ΕΝΦΙΑ Pro",MessageBoxButton.YesNo,MessageBoxImage.Question)==MessageBoxResult.Yes;
+
     void ShowSelected()
     {
         var d = Sel; grid.ItemsSource = d?.Properties;
         info.Text = d == null ? (years.Count == 0 ? "Δεν υπάρχουν δηλώσεις. Εισαγάγετε αρχείο Ε9 από Excel ή αποθηκεύστε τη λίστα εργασίας ως έτος." : "Επιλέξτε ένα έτος.")
-            : $"Έτος {d.Year} · {d.Kind} · {d.Properties.Count} γραμμές · πηγή: {d.Source} · εισήχθη {d.ImportedAt:dd/MM/yyyy HH:mm}" + (d.Afm != "" ? $" · ΑΦΜ {d.Afm}" : "");
+            : $"Έτος {d.Year} · {d.Kind} · {d.Properties.Count} γραμμές · πηγή: {d.Source} · εισήχθη {d.ImportedAt:dd/MM/yyyy HH:mm}" + (d.Afm != "" ? $" · ΑΦΜ {MaskAfm(d.Afm)}" : "");
     }
 
     void Add(E9Declaration d)
@@ -176,6 +187,7 @@ public class E9YearsView : UserControl
     void Guide_Click(object s, RoutedEventArgs e)
     {
         var rows = Chosen().ToList(); if (rows.Count == 0) { Warn("Δεν υπάρχουν γραμμές."); return; }
+        if(!ConfirmClipboard()) return;
         try { Clipboard.SetText(E9Tools.FieldGuide(rows)); status($"Αντιγράφηκε ο οδηγός πεδίων για {rows.Count} ακίνητα. Επικολλήστε τον σε σημειωματάριο και συμπληρώστε τη φόρμα Ε9 στο myAADE πεδίο-πεδίο."); }
         catch (Exception ex) { Warn("Αδυναμία αντιγραφής: " + ex.Message); }
     }
@@ -183,6 +195,7 @@ public class E9YearsView : UserControl
     void Tsv_Click(object s, RoutedEventArgs e)
     {
         var rows = Chosen().ToList(); if (rows.Count == 0) { Warn("Δεν υπάρχουν γραμμές."); return; }
+        if(!ConfirmClipboard()) return;
         var sb = new StringBuilder();
         if (rows.Any(r => r.Kind != PropKind.Field)) sb.AppendLine("ΠΙΝΑΚΑΣ 1").Append(E9Tools.Tsv(rows, false));
         if (rows.Any(r => r.Kind == PropKind.Field)) sb.AppendLine("ΠΙΝΑΚΑΣ 2").Append(E9Tools.Tsv(rows, true));

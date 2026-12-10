@@ -25,16 +25,33 @@ public class E9CheckWindow : Window
 
         var root = new DockPanel { Margin = new Thickness(12) };
         var wrap = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
-        void L(string t) => wrap.Children.Add(new TextBlock { Text = t, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 4, 4, 4) });
-        void Add(UIElement e) { if (e is FrameworkElement fe) fe.Margin = new Thickness(0, 4, 14, 4); wrap.Children.Add(e); }
+        TextBlock? label=null;
+        void L(string t) { label=new TextBlock { Text=t,VerticalAlignment=VerticalAlignment.Center,Margin=new Thickness(0,4,4,4) };wrap.Children.Add(label); }
+        void Add(UIElement e)
+        {
+            if(e is FrameworkElement fe)fe.Margin=new Thickness(0,4,14,4);
+            if(label!=null&&e is TextBox)
+            {
+                System.Windows.Automation.AutomationProperties.SetLabeledBy(e,label);
+                System.Windows.Automation.AutomationProperties.SetName(e,label.Text);
+            }
+            label=null;wrap.Children.Add(e);
+        }
         L("Έτος μεταβολής:"); Add(tChangeYear);
         L("Ημ. υποβολής Ε9 (ηη/μμ/εεεε, κενό = δεν έχει υποβληθεί):"); Add(tSubmitted);
         Add(cInacc); L("Διαφορά φόρου (€):"); Add(tDiff); L("Έτη με ίδιες μεταβολές:"); Add(tYears);
         L("Πρώτη έκδοση πράξεων ΕΝΦΙΑ (ηη/μμ/εεεε):"); Add(tIssued); L("Ημ. καταβολής (κενό = σήμερα):"); Add(tPaid);
         L("Ανεξόφλητος / εκπρόθεσμα καταβληθείς φόρος (€, 0 = ο ΕΝΦΙΑ του ελέγχου):"); Add(tUnpaid);
         var run = new Button { Content = "▶ Εκτέλεση ελέγχου" }; run.Click += (_, _) => Run(); wrap.Children.Add(run);
-        var copy = new Button { Content = "Αντιγραφή αποτελέσματος" }; copy.Click += (_, _) => { try { Clipboard.SetText(tOut.Text); } catch { } }; wrap.Children.Add(copy);
+        var copy = new Button { Content = "Αντιγραφή αποτελέσματος" }; copy.Click += (_, _) =>
+        {
+            if(Dlg.Show("Το αποτέλεσμα μπορεί να περιέχει προσωπικά ή οικονομικά δεδομένα. Αντιγραφή στο πρόχειρο;","ΕΝΦΙΑ Pro",
+                MessageBoxButton.YesNo,MessageBoxImage.Question)!=MessageBoxResult.Yes)return;
+            try { Clipboard.SetText(tOut.Text); }
+            catch { Dlg.Show("Η αντιγραφή δεν ολοκληρώθηκε.","ΕΝΦΙΑ Pro",MessageBoxButton.OK,MessageBoxImage.Warning); }
+        }; wrap.Children.Add(copy);
         DockPanel.SetDock(wrap, Dock.Top); root.Children.Add(wrap);
+        System.Windows.Automation.AutomationProperties.SetName(tOut,"Αποτέλεσμα ελέγχου Ε9");
         tOut.IsReadOnly = true; tOut.FontFamily = new System.Windows.Media.FontFamily("Consolas"); tOut.TextWrapping = TextWrapping.Wrap; tOut.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
         tOut.Text = "Συμπληρώστε τα στοιχεία (αν υπάρχουν) και πατήστε «Εκτέλεση ελέγχου».";
         root.Children.Add(tOut); Content = root;

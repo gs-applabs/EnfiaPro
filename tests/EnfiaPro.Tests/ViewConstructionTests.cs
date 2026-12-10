@@ -42,4 +42,23 @@ public class ViewConstructionTests
     [Fact] public void SourcesWindow_Constructs() => Build(() => new EnfiaPro.SourcesWindow());
     [Fact] public void AiUpdateWindow_Constructs() => Build(() => new EnfiaPro.AiUpdateWindow());
     [Fact] public void TransactionView_Constructs() => Build(() => new EnfiaPro.TransactionView(T.Rules(), 0));
+    [Fact] public void E9YearsControlsHaveAutomationNamesAndMaskedIdentity() => Build(() =>
+    {
+        var years=new System.Collections.ObjectModel.ObservableCollection<EnfiaPro.Services.E9Declaration>();
+        var view=new EnfiaPro.E9YearsView(years,()=>new List<EnfiaPro.Models.PropertyItem>(),(_,_)=>{},()=>new EnfiaPro.Services.E9Header(),()=>"",()=>"",()=>{},_=>{});
+        IEnumerable<System.Windows.DependencyObject> Walk(System.Windows.DependencyObject root)
+        {
+            yield return root;
+            foreach(var child in System.Windows.LogicalTreeHelper.GetChildren(root).OfType<System.Windows.DependencyObject>())
+                foreach(var item in Walk(child))yield return item;
+        }
+        var elements=Walk(view).ToList();
+        var selector=Assert.Single(elements.OfType<System.Windows.Controls.ComboBox>());
+        var grid=Assert.Single(elements.OfType<System.Windows.Controls.DataGrid>());
+        Assert.False(string.IsNullOrWhiteSpace(System.Windows.Automation.AutomationProperties.GetName(selector)));
+        Assert.False(string.IsNullOrWhiteSpace(System.Windows.Automation.AutomationProperties.GetName(grid)));
+        Assert.Equal("•••••••78",EnfiaPro.E9YearsView.MaskAfm("012345678"));
+        Assert.Equal("•••••••••",EnfiaPro.E9YearsView.MaskAfm("unexpected"));
+        return view;
+    });
 }
