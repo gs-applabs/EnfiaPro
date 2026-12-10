@@ -1,4 +1,6 @@
 using System.IO;
+using System.IO.Compression;
+using System.Xml;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using ClosedXML.Excel;
@@ -10,10 +12,81 @@ public static class E9Import
 {
     static readonly Regex NumCell = new(@"^\(\s*(\d+[α-γ]?)\s*\)$");
 
+    internal const int MaxWorkbookBytes = 16 * 1024 * 1024;
+    private const long MaxExpandedBytes = 64L * 1024 * 1024;
+    private const int MaxRows = 20000;
+    private const int MaxColumns = 256;
+    private const int MaxSheets = 32;
+
+    // Review the same immutable bytes before ClosedXML sees any untrusted XML.
+    // E9 is a data-only exchange; formulas, embedded objects and external relationships
+    // are not required by our own exporter and must never be evaluated or followed.
+    private static MemoryStream ReadReviewedWorkbook(string path)
+    {
+        if (!Path.GetExtension(path).Equals(".xlsx", StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Επιτρέπονται μόνο αρχεία .xlsx χωρίς μακροεντολές.");
+        using var source = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        if (source.Length is <= 0 or > MaxWorkbookBytes)
+            throw new InvalidDataException("Το βιβλίο Excel υπερβαίνει το όριο των 16 MB ή είναι κενό.");
+        var bytes = new byte[MaxWorkbookBytes + 1];
+        int count = source.ReadAtLeast(bytes, bytes.Length, false);
+        if (count > MaxWorkbookBytes) throw new InvalidDataException("Το βιβλίο Excel υπερβαίνει το όριο.");
+        var reviewed = new MemoryStream(bytes, 0, count, writable: false);
+        try
+        {
+            using (var zip = new ZipArchive(reviewed, ZipArchiveMode.Read, leaveOpen: true))
+            {
+                if (zip.Entries.Count is < 1 or > 512) throw new InvalidDataException("Μη αποδεκτός αριθμός στοιχείων Excel.");
+                long total = 0;
+                var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                foreach (var entry in zip.Entries)
+                {
+                    string name = entry.FullName;
+                    if (name.Contains('\\') || name.StartsWith('/') || name.Split('/').Any(p => p is "." or "..") ||
+                        !names.Add(name) || name.Contains("vbaProject", StringComparison.OrdinalIgnoreCase) ||
+                        name.StartsWith("xl/externalLinks/", StringComparison.OrdinalIgnoreCase) ||
+                        name.StartsWith("xl/embeddings/", StringComparison.OrdinalIgnoreCase) ||
+                        name.StartsWith("xl/activeX/", StringComparison.OrdinalIgnoreCase) ||
+                        name.StartsWith("xl/connections", StringComparison.OrdinalIgnoreCase) ||
+                        name.StartsWith("xl/queryTables/", StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidDataException("Μη επιτρεπόμενο ενεργό ή εξωτερικό περιεχόμενο Excel.");
+                    if (entry.Length < 0 || entry.Length > MaxExpandedBytes - total)
+                        throw new InvalidDataException("Υπερβολικό αποσυμπιεσμένο μέγεθος Excel.");
+                    total += entry.Length;
+                    if (!name.EndsWith(".xml", StringComparison.OrdinalIgnoreCase) &&
+                        !name.EndsWith(".rels", StringComparison.OrdinalIgnoreCase)) continue;
+                    using var input = entry.Open();
+                    using var reader = XmlReader.Create(input, new XmlReaderSettings
+                    {
+                        DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null,
+                        MaxCharactersInDocument = MaxExpandedBytes, MaxCharactersFromEntities = 0
+                    });
+                    while (reader.Read())
+                    {
+                        if (reader.NodeType != XmlNodeType.Element) continue;
+                        if (reader.LocalName is "f" or "formula" or "formula1" or "formula2" or "definedName" ||
+                            string.Equals(reader.GetAttribute("TargetMode"), "External", StringComparison.OrdinalIgnoreCase) ||
+                            (reader.GetAttribute("ContentType")?.Contains("macroEnabled", StringComparison.OrdinalIgnoreCase) ?? false))
+                            throw new InvalidDataException("Το Ε9 δεν δέχεται τύπους, εξωτερικές συνδέσεις ή μακροεντολές.");
+                    }
+                }
+            }
+            reviewed.Position = 0;
+            return reviewed;
+        }
+        catch { reviewed.Dispose(); throw; }
+    }
+
     public static E9ImportResult FromExcel(string path)
     {
         var warn = new List<string>(); var dec = new E9Declaration { Source = Path.GetFileName(path) };
-        using var wb = new XLWorkbook(path);
+        using var reviewed = ReadReviewedWorkbook(path);
+        using var wb = new XLWorkbook(reviewed);
+        if (wb.Worksheets.Count > MaxSheets) throw new InvalidDataException("Πάρα πολλά φύλλα Excel.");
+        foreach (var sheet in wb.Worksheets)
+            if ((sheet.LastRowUsed()?.RowNumber() ?? 0) > MaxRows ||
+                (sheet.LastColumnUsed()?.ColumnNumber() ?? 0) > MaxColumns)
+                throw new InvalidDataException("Το φύλλο Ε9 υπερβαίνει τα επιτρεπόμενα όρια γραμμών/στηλών.");
         var t1 = E9Excel.Table1.Select(c => c.No).ToArray(); var t2 = E9Excel.Table2.Select(c => c.No).ToArray();
         foreach (var ws in wb.Worksheets)
         {
@@ -37,6 +110,7 @@ public static class E9Import
 
     static string Cell(IXLCell c)
     {
+        if (c.HasFormula) throw new InvalidDataException("Δεν επιτρέπονται τύποι στα δεδομένα Ε9.");
         if (c.IsEmpty()) return "";
         var s = c.DataType == XLDataType.Number ? c.GetDouble().ToString(CultureInfo.InvariantCulture) : c.GetString();
         return (s ?? "").Trim();
