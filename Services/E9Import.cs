@@ -64,7 +64,23 @@ public static class E9Import
                     while (reader.Read())
                     {
                         if (reader.NodeType != XmlNodeType.Element) continue;
-                        if (reader.LocalName is "f" or "formula" or "formula1" or "formula2" or "definedName" ||
+                        if (reader.LocalName == "definedName")
+                        {
+                            // Our own E9 exporter repeats header rows on printed pages.
+                            // Permit only a local sheet's literal row range, never named formulas,
+                            // external workbooks, functions or user-defined calculation names.
+                            if (reader.GetAttribute("name") != "_xlnm.Print_Titles")
+                                throw new InvalidDataException("Μη επιτρεπόμενο καθορισμένο όνομα Excel.");
+                            using var subtree = reader.ReadSubtree();
+                            subtree.Read();
+                            string range = subtree.ReadElementContentAsString();
+                            if (range.Length > 512 || !Regex.IsMatch(range,
+                                @"\A(?:'(?:[^'\[\]\r\n]|'')+'|[\p{L}\p{N}_ -]+)!\$[1-9]\d{0,6}:\$[1-9]\d{0,6}\z",
+                                RegexOptions.CultureInvariant))
+                                throw new InvalidDataException("Μη επιτρεπόμενη περιοχή εκτύπωσης.");
+                            continue;
+                        }
+                        if (reader.LocalName is "f" or "formula" or "formula1" or "formula2" ||
                             string.Equals(reader.GetAttribute("TargetMode"), "External", StringComparison.OrdinalIgnoreCase) ||
                             (reader.GetAttribute("ContentType")?.Contains("macroEnabled", StringComparison.OrdinalIgnoreCase) ?? false))
                             throw new InvalidDataException("Το Ε9 δεν δέχεται τύπους, εξωτερικές συνδέσεις ή μακροεντολές.");
