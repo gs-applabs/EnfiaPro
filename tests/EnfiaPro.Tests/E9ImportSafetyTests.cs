@@ -3,6 +3,8 @@ using System.IO;
 using System.IO.Compression;
 using ClosedXML.Excel;
 using EnfiaPro.Services;
+using EnfiaPro.Models;
+using System.Linq;
 using Xunit;
 
 namespace EnfiaPro.Tests;
@@ -45,4 +47,35 @@ public class E9ImportSafetyTests
         }
         finally { File.Delete(path); }
     }
+    [Fact]
+    public void ActualWorkbookRoundTripPreservesIdentityAndDetectsFieldChanges()
+    {
+        var path=Path.Combine(Path.GetTempPath(),Guid.NewGuid()+".xlsx");
+        try
+        {
+            var original=new PropertyItem {Kind=PropKind.Field,Atak="000123456",Kaek="001234567890",Unit="ΑΧΑΪΑ",
+                Municipality="ΕΡΥΜΑΝΘΟΣ",Street="ΔΟΚΙΜΗ",Area=2345.67,FieldAreaType="11",OwnershipPct=50,
+                FieldIrrigated=true,FieldRoadCode="1",RightCode="1"};
+            E9Excel.Export(path,new[]{original},"ΔΟΚΙΜΗ","012345678",new E9Header{Year="2025"});
+            var imported=E9Import.FromExcel(path).Declaration;
+            var row=Assert.Single(imported.Properties);
+            Assert.Equal(original.Atak,row.Atak);Assert.Equal(original.Kaek,row.Kaek);
+            Assert.Equal(original.Area,row.Area,2);Assert.Equal(original.OwnershipPct,row.OwnershipPct);
+            Assert.Equal("11",row.FieldAreaType);Assert.True(row.FieldIrrigated);
+            Assert.Equal(2025,imported.Year);
+            Assert.Empty(E9Tools.Compare(new[]{original},new[]{row}));
+            row.FieldIrrigated=false;
+            Assert.Equal("2",Assert.Single(E9Tools.Compare(new[]{original},new[]{row})).Code);
+            Assert.Throws<InvalidOperationException>(()=>E9Tools.Compare(new[]{original,original},new[]{row}));
+        }
+        finally{File.Delete(path);}
+    }
+
+    [Theory]
+    [InlineData("=1+1","\"'=1+1\"")]
+    [InlineData("  @x","\"'  @x\"")]
+    [InlineData("Α;Β","\"Α;Β\"")]
+    [InlineData("A\"B","\"A\"\"B\"")]
+    public void DraftSpreadsheetTextCannotBreakColumnsOrBecomeFormula(string input,string expected)
+        =>Assert.Equal(expected,E9Draft.Text(input));
 }

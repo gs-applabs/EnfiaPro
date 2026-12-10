@@ -136,7 +136,9 @@ public class E9YearsView : UserControl
     void Compare_Click(object s, RoutedEventArgs e)
     {
         var d = Sel; if (d == null) { Warn("Επιλέξτε το έτος που θα χρησιμοποιηθεί ως βάση σύγκρισης."); return; }
-        var work = getWork(); var ch = E9Tools.Compare(d.Properties, work);
+        var work = getWork(); List<E9Change> ch;
+        try { ch = E9Tools.Compare(d.Properties, work); }
+        catch (InvalidOperationException ex) { Warn(ex.Message); return; }
         var sb = new StringBuilder($"Σύγκριση: βάση = Ε9 {d.Year} ({d.Properties.Count} γραμμές) → λίστα εργασίας ({work.Count} γραμμές)\n\n");
         if (ch.Count == 0) sb.AppendLine("✔ Δεν υπάρχουν διαφορές – δεν απαιτείται δήλωση μεταβολής.");
         foreach (var c in ch)

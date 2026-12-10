@@ -27,13 +27,38 @@ public static class E9Tools
     /// Σύγκριση προηγούμενης και τρέχουσας κατάστασης: νέα ακίνητα → κωδικός 1, αλλαγμένα → 2, διαγραμμένα → 3.
     public static List<E9Change> Compare(IEnumerable<PropertyItem> previous, IEnumerable<PropertyItem> current)
     {
-        var prev = previous.GroupBy(KeyOf).ToDictionary(g => g.Key, g => g.First());
-        var cur = current.GroupBy(KeyOf).ToDictionary(g => g.Key, g => g.First());
+        // Ambiguous identity must not silently discard an E9 row.
+        static Dictionary<string,PropertyItem> Index(IEnumerable<PropertyItem> rows)
+        {
+            var result=new Dictionary<string,PropertyItem>(StringComparer.Ordinal);
+            foreach(var p in rows)
+                if(!result.TryAdd(KeyOf(p),p))
+                    throw new InvalidOperationException("Υπάρχουν ακίνητα με ίδιο κλειδί αντιστοίχισης. Ελέγξτε ΑΤΑΚ και διεύθυνση πριν από τη σύγκριση.");
+            return result;
+        }
+        var prev = Index(previous);
+        var cur = Index(current);
         var res = new List<E9Change>();
         foreach (var (k, c) in cur)
         {
             if (!prev.TryGetValue(k, out var p)) { res.Add(new(k, "1", "Νέο ακίνητο", new(), null, c)); continue; }
             var f = Diffs(p, c).Where(d => d.A != d.B).Select(d => $"{d.Label}: {d.A} → {d.B}").ToList();
+            // Compare the remaining actual declaration columns, not only the
+            // common calculator fields. The change code itself is an output.
+            if(p.Kind!=c.Kind)f.Add($"Είδος: {p.Kind} → {c.Kind}");
+            else
+            {
+                bool field=p.Kind==PropKind.Field;
+                var before=field?E9Excel.Row2(p):E9Excel.Row1(p);
+                var after=field?E9Excel.Row2(c):E9Excel.Row1(c);
+                var spec=field?E9Excel.Table2:E9Excel.Table1;
+                // The original named comparisons already cover these columns.
+                var covered=field?new HashSet<int>{5,23,24,26,27,28}:
+                    new HashSet<int>{5,17,18,19,20,21,23,24,25,27,28,30,31,33,35,36,37,38};
+                for(int i=0;i<spec.Length-1;i++)
+                    if(!covered.Contains(i)&&before[i]!=after[i])
+                        f.Add($"({spec[i].No}) {spec[i].Title}: {before[i]} → {after[i]}");
+            }
             if (f.Count > 0) res.Add(new(k, "2", "Μεταβολή στοιχείων", f, p, c));
         }
         foreach (var (k, p) in prev) if (!cur.ContainsKey(k)) res.Add(new(k, "3", "Διαγραφή ακινήτου", new(), p, null));
