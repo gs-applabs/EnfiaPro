@@ -14,6 +14,15 @@ public class FekPdfTests
         Assert.DoesNotContain("\n\n", t);
     }
 
+    [Fact] public void Clean_DoesNotMergeNumericRangesOrParagraphBoundaries()
+    {
+        var text=FekPdf.Clean(new[]{"άρθρα 10-\n12\nποσό 100−\n200\nΤίτλος-\n\nεπόμενη παράγραφος\nΦορολο-\nγία"});
+        Assert.Contains("10-\n12",text);
+        Assert.Contains("100−\n200",text);
+        Assert.Contains("Τίτλος-\nεπόμενη",text);
+        Assert.Contains("Φορολογία",text);
+    }
+
     [Fact] public void Mojibake_Win1253_IsRecovered()
     {
         // «ΕΝΦΙΑ» όπως το διαβάζει λάθος το PDFium: bytes Windows-1253 ως Latin-1

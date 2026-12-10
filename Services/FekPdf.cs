@@ -55,8 +55,12 @@ public static class FekPdf
         foreach (var l in lines)
         {
             if (l.StartsWith("Verified", StringComparison.Ordinal)) continue;
-            if (outl.Count > 0 && (outl[^1].EndsWith('-') || outl[^1].EndsWith('−')) && outl[^1].Length > 1 && outl[^1][^2] != ' ')
-                outl[^1] = outl[^1][..^1] + l.TrimStart();
+            // Only join an apparent split word, never an article number, date,
+            // negative value or range. A blank line is a paragraph boundary.
+            var next = l.TrimStart();
+            if (outl.Count > 0 && outl[^1].EndsWith('-') && outl[^1].Length > 1 &&
+                char.IsLetter(outl[^1][^2]) && next.Length > 0 && char.IsLower(next[0]))
+                outl[^1] = outl[^1][..^1] + next;
             else outl.Add(l);
         }
         return string.Join("\n", outl.Where(l => l.Trim().Length > 0)).Replace("  ", " ");
