@@ -1,7 +1,7 @@
 name: ENFIA development WPF exact public candidate acceptance
 on:
   push:
-    branches: ['integration/opsis-wpf061-net11']
+    branches: ['integration/opsis-wpf061-net11', 'fix/gearwin-release-updater']
   workflow_dispatch:
 permissions:
   contents: read

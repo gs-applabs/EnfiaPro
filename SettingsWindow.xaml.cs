@@ -19,7 +19,7 @@ public partial class SettingsWindow : Window
         foreach (var c in new[] { CmbTheme, CmbAccent, CmbDensity }) c.SelectionChanged += (_, _) => Preview();
         SldFont.ValueChanged += (_, _) => Preview(); ready = true;
         TxtYear.Text = s.DefaultYear.ToString(); CmbDec.SelectedItem = s.Decimals; ChkWarn.IsChecked = s.ShowWarnings;
-        ChkAuto.IsChecked = s.AutoCheckUpdates; TxtManifest.Text = s.ManifestUrl; TxtAppSource.Text = s.AppUpdateSource; ChkAppAuto.IsChecked = s.AppUpdateAuto; TxtZones.Text = s.ZonesFolder; TxtAdmin.Text = s.AdminFolder; TxtCsv.Text = s.CommercialCsv;
+        ChkAuto.IsChecked = s.AutoCheckUpdates; TxtManifest.Text = s.ManifestUrl; TxtAppSource.Text = string.IsNullOrWhiteSpace(s.AppUpdateSource) ? AppUpdateService.OfficialSource : s.AppUpdateSource; ChkAppAuto.IsChecked = s.AppUpdateAuto; TxtZones.Text = s.ZonesFolder; TxtAdmin.Text = s.AdminFolder; TxtCsv.Text = s.CommercialCsv;
     }
     bool ready;
     /// Άμεση εφαρμογή θέματος/χρώματος/πυκνότητας καθώς αλλάζει η επιλογή (χωρίς αποθήκευση)
