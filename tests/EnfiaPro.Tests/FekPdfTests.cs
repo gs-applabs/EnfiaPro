@@ -24,6 +24,19 @@ public class FekPdfTests
         Assert.Contains("Κώδικα Φορολογίας Περιουσίας", FekPdf.Clean(new[] { moji }));
     }
 
+    [Fact] public void Clean_RecoversOnlyAffectedPagesAndPreservesUnicode()
+    {
+        const string greek = "Ενιαίος Φόρος Ιδιοκτησίας Ακινήτων του Κώδικα Φορολογίας Περιουσίας";
+        System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance);
+        var moji = new string(System.Text.Encoding.GetEncoding(1253).GetBytes(string.Concat(Enumerable.Repeat(greek + " ", 3))).Select(b => (char)b).ToArray());
+        var text = FekPdf.Clean(new[] { "Άρθρο 1", moji + " Ω", "Άρθρο 2" });
+        Assert.Contains("Άρθρο 1", text);
+        Assert.Contains(greek, text);
+        Assert.Contains("Ω", text);
+        Assert.Contains("Άρθρο 2", text);
+        Assert.DoesNotContain("?", text);
+    }
+
     [Fact] public void RealGazettePdf_IsReadAsGreek_WhenSampleAvailable()
     {
         var f = Path.Combine(Environment.GetEnvironmentVariable("TEMP") ?? "", "fekA", "a74.pdf");

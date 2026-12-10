@@ -41,12 +41,12 @@ public static class FekPdf
     /// Καθαρισμός (καθαρή συνάρτηση – ελέγχεται με unit tests).
     public static string Clean(IReadOnlyList<string> pages)
     {
-        bool moji = false;
-        foreach (var p in pages) if (!string.IsNullOrWhiteSpace(p)) { moji = LooksLikeWin1253Mojibake(p); break; }
+        // Gazette PDFs may contain pages with different embedded fonts/encodings.
+        // Do not infer the encoding of later pages from the first nonempty page.
         var sb = new StringBuilder();
         foreach (var raw in pages)
         {
-            var t = moji ? RecoverWin1253(raw) : raw;
+            var t = LooksLikeWin1253Mojibake(raw) ? RecoverWin1253(raw) : raw;
             t = Invisible.Replace(t, "");
             sb.AppendLine(t);
         }
@@ -74,8 +74,13 @@ public static class FekPdf
         try
         {
             Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
-            var bytes = text.Select(c => c <= 0xFF ? (byte)c : (byte)'?').ToArray();
-            return Encoding.GetEncoding(1253).GetString(bytes);
+            var encoding = Encoding.GetEncoding(1253);
+            // Preserve characters already represented as Unicode, rather than
+            // replacing them with '?' when a page mixes font encodings.
+            var result = new StringBuilder(text.Length);
+            foreach (char c in text)
+                result.Append(c <= 0xFF ? encoding.GetString(new[] { (byte)c }) : c.ToString());
+            return result.ToString();
         }
         catch { return text; }
     }
