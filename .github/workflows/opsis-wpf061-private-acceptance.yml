@@ -1,0 +1,71 @@
+name: ENFIA development WPF exact public candidate acceptance
+on:
+  push:
+    branches: ['integration/opsis-wpf061-net11']
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  certify:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 11.0.x
+      - uses: actions/download-artifact@v4
+        with:
+          github-token: ${{ github.token }}
+          repository: gs-applabs/Opsis.UI-public
+          run-id: 48283155646
+          name: Opsis.UI.Wpf-0.6.1-net11-verified-candidate
+          path: delivery
+      - name: Fetch and verify exact pinned public candidate
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $lock = Get-Content .opsis/wpf061-candidate-lock.json -Raw | ConvertFrom-Json
+          if ($lock.source -notmatch '^[a-f0-9]{40}$' -or $lock.zipSha256 -notmatch '^[a-fA-F0-9]{64}$' -or $lock.dllSha256 -notmatch '^[a-fA-F0-9]{64}$') { throw 'Invalid immutable candidate lock' }
+          if ($lock.run -ne 48283155646 -or $lock.artifact -ne 16273870103) { throw 'Incorrect verified candidate artifact' }
+          Copy-Item delivery/Opsis.UI.Wpf-0.6.1-net11.zip wpf061.zip
+          if ((Get-FileHash wpf061.zip -Algorithm SHA256).Hash -ne $lock.zipSha256) { throw 'Wrong ZIP SHA256' }
+          Expand-Archive wpf061.zip candidate-wpf061
+          $manifest = Get-Content candidate-wpf061/manifest.json -Raw | ConvertFrom-Json
+          $dll = (Resolve-Path candidate-wpf061/Opsis.UI.Wpf.dll).Path
+          if ($manifest.source -ne $lock.source -or [string]$manifest.run -ne [string]$lock.run -or $manifest.version -ne '0.6.1' -or $manifest.targetFramework -ne 'net11.0-windows' -or $manifest.sha256 -ne $lock.dllSha256 -or (Get-FileHash $dll -Algorithm SHA256).Hash -ne $lock.dllSha256) { throw 'Wrong DLL provenance' }
+          if ([Reflection.AssemblyName]::GetAssemblyName($dll).Name -ne 'Opsis.UI.Wpf' -or [Reflection.AssemblyName]::GetAssemblyName($dll).Version.ToString() -ne '0.6.1.0') { throw 'Wrong WPF assembly identity' }
+          [IO.File]::AppendAllText($env:GITHUB_ENV, "OPSIS_WPF_DLL=$dll`nOPSIS_WPF_EXPECTED=$($lock.dllSha256)`n", (New-Object Text.UTF8Encoding($false)))
+          New-Item -ItemType Directory -Force integration-evidence | Out-Null
+      - name: Build exact application source and verify deployed DLL
+        shell: powershell
+        run: |
+          dotnet build 'EnfiaPro.csproj' -c Release "-p:OpsisWpfDll=$env:OPSIS_WPF_DLL" -p:OpsisWpfCertification=true "-p:OpsisWpfExpectedSha256=$env:OPSIS_WPF_EXPECTED" -m:1 --nologo
+          if ($LASTEXITCODE -ne 0) { throw 'Consumer build failed' }
+          $dir = (Get-Item 'EnfiaPro.csproj').Directory.FullName
+          $hash = (Get-FileHash $env:OPSIS_WPF_DLL -Algorithm SHA256).Hash
+          $copies = @(Get-ChildItem "$dir/bin/Release" -Recurse -Filter Opsis.UI.Wpf.dll)
+          if ($copies.Count -eq 0) { throw 'Missing deployed WPF DLL' }
+          foreach ($copy in $copies) { if ((Get-FileHash $copy.FullName -Algorithm SHA256).Hash -ne $hash) { throw 'Deployed DLL differs' } }
+          [ordered]@{source=$env:GITHUB_SHA;sha256=$hash;copies=$copies.Count} | ConvertTo-Json | Set-Content integration-evidence/build.json
+      - name: Existing EnfiaPro test suite
+        shell: powershell
+        run: |
+          $out = (Resolve-Path integration-evidence).Path
+          dotnet test 'tests/EnfiaPro.Tests/EnfiaPro.Tests.csproj' -c Release "-p:OpsisWpfDll=$env:OPSIS_WPF_DLL" -p:OpsisWpfCertification=true "-p:OpsisWpfExpectedSha256=$env:OPSIS_WPF_EXPECTED" -m:1 --nologo --logger "trx;LogFileName=consumer.trx" --results-directory $out
+          if ($LASTEXITCODE -ne 0) { throw 'Consumer tests failed' }
+          $copies = @(Get-ChildItem tests/EnfiaPro.Tests/bin/Release -Recurse -Filter Opsis.UI.Wpf.dll)
+          if ($copies.Count -eq 0) { throw 'Missing shared WPF DLL in test output' }
+          foreach ($copy in $copies) { if ((Get-FileHash $copy.FullName -Algorithm SHA256).Hash -ne $env:OPSIS_WPF_EXPECTED) { throw 'Test host DLL differs' } }
+          [xml]$trx = Get-Content integration-evidence/consumer.trx -Raw
+          $c = $trx.TestRun.ResultSummary.Counters
+          if ([int]$c.total -lt 1 -or [int]$c.passed -ne [int]$c.total) { throw 'Incomplete test evidence' }
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: wpf061-enfia-acceptance
+          path: integration-evidence/
+          if-no-files-found: warn

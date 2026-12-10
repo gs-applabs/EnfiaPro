@@ -175,9 +175,9 @@ public static class AppUpdateService
         => nowUtc - lastSuccessUtc >= AutoInterval && nowUtc - lastAttemptUtc >= RetryAfterFailure;
 
     // ---------------- έλεγχος ----------------
-    static HttpClient NewClient()
+    static HttpClient NewClient(bool allowRedirect = true)
     {
-        var client = new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = true, MaxAutomaticRedirections = 5, ConnectTimeout = TimeSpan.FromSeconds(10) }) { Timeout = TimeSpan.FromSeconds(20) };
+        var client = new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = allowRedirect, MaxAutomaticRedirections = 5, ConnectTimeout = TimeSpan.FromSeconds(10) }) { Timeout = TimeSpan.FromSeconds(20) };
         client.DefaultRequestHeaders.UserAgent.ParseAdd("EnfiaPro-Update");
         return client;
     }
@@ -195,13 +195,18 @@ public static class AppUpdateService
         {
             var fi = new FileInfo(loc); if (!fi.Exists) throw new UpdateException("Δεν βρέθηκε το αρχείο: " + loc);
             if (fi.Length > limit) throw new UpdateException("Το αρχείο είναι υπερβολικά μεγάλο: " + Path.GetFileName(loc));
-            return await File.ReadAllBytesAsync(loc, ct);
+            using var input = new FileStream(loc, FileMode.Open, FileAccess.Read, FileShare.Read);
+            return await ReadLimitedAsync(input, limit, ct);
         }
-        using var http = NewClient();
-        using var resp = await http.GetAsync(loc, HttpCompletionOption.ResponseHeadersRead, ct);
+        // ResponseHeadersRead does not cover the response body with HttpClient.Timeout.
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(TimeSpan.FromSeconds(20));
+        using var http = NewClient(allowRedirect: !string.Equals(loc, OfficialSource, StringComparison.Ordinal));
+        using var resp = await http.GetAsync(loc, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
         if (!IsAllowedRemote(resp.RequestMessage!.RequestUri!)) throw new UpdateException("Η πηγή ανακατευθύνθηκε σε μη ασφαλή διεύθυνση.");
         if (!resp.IsSuccessStatusCode) throw new UpdateException($"Η πηγή ενημερώσεων απάντησε HTTP {(int)resp.StatusCode}.");
-        return await ReadLimitedAsync(await resp.Content.ReadAsStreamAsync(ct), limit, ct);
+        if (resp.Content.Headers.ContentLength is long length && length > limit) throw new UpdateException("Η απάντηση της πηγής ενημερώσεων είναι υπερβολικά μεγάλη.");
+        return await ReadLimitedAsync(await resp.Content.ReadAsStreamAsync(deadline.Token), limit, deadline.Token);
     }
 
     /// Ελέγχει την πηγή. manual=true παρακάμπτει τον περιορισμό συχνότητας. Δεν πετά εξαιρέσεις δικτύου — επιστρέφει Status.Error με μήνυμα.
@@ -253,6 +258,9 @@ public static class AppUpdateService
     public static async Task<VerifiedInstaller> DownloadAndVerifyAsync(UpdateManifest m, IProgress<int>? progress = null, CancellationToken ct = default)
     {
         if (!m.CanInstall) throw new UpdateException("Δεν υπάρχει επαληθεύσιμο SHA-256 επίσημου installer.");
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(TimeSpan.FromMinutes(20));
+        ct = deadline.Token;
         var remote = m.Url.StartsWith("http", StringComparison.OrdinalIgnoreCase);
         var expected = await ExpectedHashAsync(m, remote, ct);
         Directory.CreateDirectory(UpdateDir);
