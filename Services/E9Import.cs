@@ -69,13 +69,14 @@ public static class E9Import
                             // Our own E9 exporter repeats header rows on printed pages.
                             // Permit only a local sheet's literal row range, never named formulas,
                             // external workbooks, functions or user-defined calculation names.
+                            // ClosedXML 0.105.1 emits relative row literals (3:5); Excel may use $3:$5.
                             if (reader.GetAttribute("name") != "_xlnm.Print_Titles")
                                 throw new InvalidDataException("Μη επιτρεπόμενο καθορισμένο όνομα Excel.");
                             using var subtree = reader.ReadSubtree();
                             subtree.Read();
                             string range = subtree.ReadElementContentAsString();
                             if (range.Length > 512 || !Regex.IsMatch(range,
-                                @"\A(?:'(?:[^'\[\]\r\n]|'')+'|[\p{L}\p{N}_ -]+)!\$[1-9]\d{0,6}:\$[1-9]\d{0,6}\z",
+                                @"\A(?:'(?:[^'\[\]\r\n]|'')+'|[\p{L}\p{N}_ -]+)!\$?[1-9][0-9]{0,6}:\$?[1-9][0-9]{0,6}\z",
                                 RegexOptions.CultureInvariant))
                                 throw new InvalidDataException("Μη επιτρεπόμενη περιοχή εκτύπωσης.");
                             continue;

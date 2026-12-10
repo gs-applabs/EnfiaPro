@@ -25,6 +25,24 @@ public class E9ImportSafetyTests
     }
 
     [Fact]
+    public void RepeatedPrintHeaderRowsFromClosedXmlAreReadable()
+    {
+        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".xlsx");
+        try
+        {
+            using (var workbook = new XLWorkbook())
+            {
+                var sheet = workbook.AddWorksheet("Πίνακας 1");
+                sheet.Cell(1,1).Value = "έτους 2026";
+                sheet.PageSetup.SetRowsToRepeatAtTop(3, 5);
+                workbook.SaveAs(path);
+            }
+            Assert.NotNull(E9Import.FromExcel(path));
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
     public void FormulaWorkbookIsRejected()
     {
         var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".xlsx");
