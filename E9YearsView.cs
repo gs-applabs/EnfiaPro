@@ -58,6 +58,7 @@ public class E9YearsView : UserControl
         acts.Children.Add(Btn("💾 Λίστα εργασίας → έτος…", Snapshot_Click, "Αποθήκευση της τρέχουσας λίστας ακινήτων ως δήλωση ενός έτους"));
         acts.Children.Add(Btn("🗑 Διαγραφή", Delete_Click, "Διαγραφή της τοπικής εικόνας (δεν επηρεάζει το myAADE)"));
         acts.Children.Add(Btn("➡ Αντιγραφή στη λίστα εργασίας", ToWork_Click, "Αντιγράφει τις γραμμές του επιλεγμένου έτους στη λίστα εργασίας"));
+        acts.Children.Add(Btn("⇄ Σύγκριση δύο ετών…", CompareYears_Click, "Αναφορά διαφορών δύο τοπικών δηλώσεων χωρίς αλλαγή της λίστας εργασίας"));
         acts.Children.Add(Btn("⇄ Σύγκριση με τη λίστα εργασίας", Compare_Click, "Βρίσκει νέα, αλλαγμένα και διαγραμμένα ακίνητα και προτείνει κωδικούς μεταβολής"));
         acts.Children.Add(Btn("📊 Εξαγωγή Ε9 Excel", Export_Click, "Εξαγωγή του επιλεγμένου έτους στη μορφή του εντύπου"));
         acts.Children.Add(Btn("📋 Οδηγός πεδίων για myAADE", Guide_Click, "Αντιγράφει, γραμμή-γραμμή, τον αριθμό στήλης και την τιμή κάθε πεδίου για συμπλήρωση στη φόρμα του myAADE"));
@@ -131,6 +132,39 @@ public class E9YearsView : UserControl
         var r = Dlg.Show("Να αντικατασταθεί η λίστα εργασίας (Ναι) ή να προστεθούν οι γραμμές στο τέλος (Όχι);", "ΕΝΦΙΑ Pro", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
         if (r == MessageBoxResult.Cancel) return;
         setWork(d.Properties.Select(ProjectFile.Clone).ToList(), r == MessageBoxResult.Yes); status($"Αντιγράφηκαν {d.Properties.Count} γραμμές του {d.Year} στη λίστα εργασίας.");
+    }
+
+    void CompareYears_Click(object s, RoutedEventArgs e)
+    {
+        var baseline = Sel;
+        if (baseline == null) { Warn("Επιλέξτε το παλαιότερο έτος ως βάση."); return; }
+        var options = years.Where(d => d.Year > baseline.Year).OrderBy(d => d.Year).ThenBy(d => d.Kind).ToList();
+        if (options.Count == 0) { Warn("Δεν υπάρχει νεότερη τοπική δήλωση για σύγκριση."); return; }
+        var target = new ComboBox { ItemsSource = options, SelectedIndex = 0, MinWidth = 250, Margin = new Thickness(8) };
+        System.Windows.Automation.AutomationProperties.SetName(target, "Νεότερη δήλωση Ε9");
+        var output = new TextBox { IsReadOnly = true, TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(8) };
+        System.Windows.Automation.AutomationProperties.SetName(output, "Αναφορά σύγκρισης δύο ετών Ε9");
+        var win = new Window { Title = $"Σύγκριση Ε9 — βάση {baseline.Year}", Width = 820, Height = 600, Owner = Window.GetWindow(this), WindowStartupLocation = WindowStartupLocation.CenterOwner };
+        win.SetResourceReference(BackgroundProperty, "BgBrush"); win.SetResourceReference(ForegroundProperty, "FgBrush");
+        var copy = new Button { Content = "Αντιγραφή αναφοράς", Margin = new Thickness(8) };
+        var export = new Button { Content = "Αποθήκευση TXT…", Margin = new Thickness(8) };
+        void Refresh()
+        {
+            try { output.Text = E9Tools.AnnualComparison(baseline, (E9Declaration)target.SelectedItem); copy.IsEnabled = export.IsEnabled = true; }
+            catch (Exception ex) { output.Text = ex.Message; copy.IsEnabled = export.IsEnabled = false; }
+        }
+        target.SelectionChanged += (_, _) => Refresh();
+        copy.Click += (_, _) => { try { Clipboard.SetText(output.Text); } catch (Exception ex) { Warn("Αδυναμία αντιγραφής: " + ex.Message); } };
+        export.Click += (_, _) =>
+        {
+            var save = new SaveFileDialog { Filter = "Κείμενο (*.txt)|*.txt", FileName = $"E9_{baseline.Year}_{((E9Declaration)target.SelectedItem).Year}_comparison.txt" };
+            if (save.ShowDialog(win) != true) return;
+            try { File.WriteAllText(save.FileName, output.Text, new UTF8Encoding(true)); status("Αποθηκεύτηκε η τοπική αναφορά σύγκρισης Ε9."); }
+            catch (Exception ex) { Warn("Αδυναμία αποθήκευσης: " + ex.Message); }
+        };
+        var bar = new WrapPanel(); bar.Children.Add(target); bar.Children.Add(copy); bar.Children.Add(export);
+        var layout = new DockPanel(); DockPanel.SetDock(bar, Dock.Top); layout.Children.Add(bar); layout.Children.Add(output);
+        win.Content = layout; Refresh(); win.ShowDialog();
     }
 
     void Compare_Click(object s, RoutedEventArgs e)
