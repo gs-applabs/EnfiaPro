@@ -34,8 +34,10 @@ public static class FekPdf
     /// Ποσοστό ελληνικών γραμμάτων επί των γραμμάτων του κειμένου – χαμηλό σημαίνει σκαναρισμένο PDF ή προβληματική γραμματοσειρά (χρειάζεται οπτικός έλεγχος).
     public static double GreekRatio(string text)
     {
+        // Count only letters in both numerator and denominator. Greek-block
+        // punctuation and standalone breathing marks are not extracted words.
         int letters = text.Count(char.IsLetter); if (letters == 0) return 0;
-        return text.Count(c => c >= 0x370 && c <= 0x3FF || c >= 0x1F00 && c <= 0x1FFF) / (double)letters;
+        return text.Count(c => char.IsLetter(c) && (c >= 0x370 && c <= 0x3FF || c >= 0x1F00 && c <= 0x1FFF)) / (double)letters;
     }
 
     /// Καθαρισμός (καθαρή συνάρτηση – ελέγχεται με unit tests).

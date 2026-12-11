@@ -46,6 +46,13 @@ public class FekPdfTests
         Assert.DoesNotContain("?", text);
     }
 
+    [Fact] public void GreekRatio_IgnoresGreekPunctuationAndStandaloneMarks()
+    {
+        Assert.Equal(0d,FekPdf.GreekRatio("·;·᾿ 123"));
+        Assert.Equal(1d,FekPdf.GreekRatio("Αἄ;·᾿"));
+        Assert.Equal(0.5d,FekPdf.GreekRatio("ΑA;·᾿"));
+    }
+
     [Fact] public void RealGazettePdf_IsReadAsGreek_WhenSampleAvailable()
     {
         var f = Path.Combine(Environment.GetEnvironmentVariable("TEMP") ?? "", "fekA", "a74.pdf");
