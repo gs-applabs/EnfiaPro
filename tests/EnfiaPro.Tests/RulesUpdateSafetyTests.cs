@@ -59,5 +59,32 @@ public class RulesUpdateSafetyTests
         finally { dir.Delete(true); }
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ValidDigestCannotDowngradeNewerRulesOrHideAmbiguousFields(bool duplicate)
+    {
+        var dir = System.IO.Directory.CreateTempSubdirectory();
+        var dest = System.IO.Path.Combine(dir.FullName, "rules.json");
+        try
+        {
+            var previous = "{\"version\":\"zzzzz\"}";
+            System.IO.File.WriteAllText(dest,previous);
+            var candidate = duplicate ? "{\"version\":\"zzzz\",\"Version\":\"zzzz\"}" : "{\"version\":\"zzzz\"}";
+            var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(candidate)));
+            int calls=0;
+            using var http=new HttpClient(new ReplyHandler(_=>new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            {
+                Content=new StringContent(++calls==1?System.Text.Json.JsonSerializer.Serialize(new {version="zzzz",url="https://example.org/rules.json",sha256=hash}):candidate)
+            }));
+            var msg=await RulesRepository.TryUpdateCoreAsync("https://example.org/manifest.json",T.Rules(),http,dest);
+            Assert.Equal(2,calls);
+            Assert.Equal(previous,System.IO.File.ReadAllText(dest));
+            Assert.Contains(duplicate?"Δεν έγινε":"ενημερωμένη",msg);
+            Assert.Empty(System.IO.Directory.GetFiles(dir.FullName,"*.tmp"));
+        }
+        finally { dir.Delete(true); }
+    }
+
     [Fact] public void MaxRulesBytes_Is10MB() => Assert.Equal(10 * 1024 * 1024, RulesRepository.MaxRulesBytes);
 }

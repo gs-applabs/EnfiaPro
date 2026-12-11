@@ -321,6 +321,7 @@ public static class RulesRepository
             var manifest = await ReadLimitedAsync(http, manifestUrl, MaxManifestBytes, deadline.Token);
             using var doc = JsonDocument.Parse(manifest);
             var m = doc.RootElement;
+            RequireUniqueJsonFields(m);
             var ver = m.GetProperty("version").GetString();
             var rulesUrl = m.GetProperty("url").GetString();
             var sha = m.GetProperty("sha256").GetString();
@@ -331,10 +332,25 @@ public static class RulesRepository
             var bytes = await ReadLimitedAsync(http, rulesUrl!, MaxRulesBytes, deadline.Token);
             if (!Convert.ToHexString(SHA256.HashData(bytes)).Equals(sha, StringComparison.OrdinalIgnoreCase))
                 return "Αποτυχία ελέγχου SHA256. Δεν έγινε ενημέρωση.";
-            var parsed = JsonSerializer.Deserialize<Rules>(bytes, Opt);
+            using var rulesDoc = JsonDocument.Parse(bytes);
+            RequireUniqueJsonFields(rulesDoc.RootElement);
+            var parsed = rulesDoc.RootElement.Deserialize<Rules>(Opt);
             if (parsed == null || !string.Equals(parsed.Version, ver, StringComparison.Ordinal))
                 return "Το αρχείο κανόνων δεν ταιριάζει με το manifest (έκδοση). Δεν έγινε ενημέρωση.";
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+            // Serialize commits by cooperating instances. Recheck disk after download
+            // so an older concurrent request cannot replace a newer accepted version.
+            using var lease = new FileStream(destination + ".update.lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            if (File.Exists(destination))
+            {
+                using var previous = new FileStream(destination, FileMode.Open, FileAccess.Read, FileShare.Read);
+                if (previous.Length > MaxRulesBytes) return "Η υπάρχουσα βάση υπερβαίνει το όριο. Δεν έγινε ενημέρωση.";
+                using var existing = await JsonDocument.ParseAsync(previous, cancellationToken: deadline.Token);
+                RequireUniqueJsonFields(existing.RootElement);
+                var oldVersion = existing.RootElement.Deserialize<Rules>(Opt)?.Version;
+                if (string.IsNullOrWhiteSpace(oldVersion)) return "Μη έγκυρη υπάρχουσα βάση. Δεν έγινε ενημέρωση.";
+                if (string.CompareOrdinal(ver, oldVersion) <= 0) return $"Η βάση είναι ενημερωμένη ({oldVersion}).";
+            }
             var tmp = destination + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
@@ -349,6 +365,21 @@ public static class RulesRepository
         {
             return "Αποτυχία ασφαλούς ενημέρωσης κανόνων. Δεν έγινε ενημέρωση.";
         }
+    }
+
+    private static void RequireUniqueJsonFields(JsonElement element)
+    {
+        if (element.ValueKind == JsonValueKind.Object)
+        {
+            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var property in element.EnumerateObject())
+            {
+                if (!names.Add(property.Name)) throw new JsonException("Ambiguous rules property.");
+                RequireUniqueJsonFields(property.Value);
+            }
+        }
+        else if (element.ValueKind == JsonValueKind.Array)
+            foreach (var item in element.EnumerateArray()) RequireUniqueJsonFields(item);
     }
 
     internal const int MaxManifestBytes = 64 * 1024;
