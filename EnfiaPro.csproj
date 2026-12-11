@@ -18,6 +18,9 @@
     <None Update="Data\*.csv" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="EnfiaPro.Tests" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="ClosedXML" Version="0.105.1" />
     <PackageReference Include="Docnet.Core" Version="2.6.0" />
   </ItemGroup>

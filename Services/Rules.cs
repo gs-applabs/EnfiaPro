@@ -308,33 +308,72 @@ public static class RulesRepository
     public static async Task<string> TryUpdateAsync(string manifestUrl, Rules cur)
     {
         if (!IsHttpsUrl(manifestUrl)) return "Το manifest πρέπει να είναι διεύθυνση https://. Δεν έγινε ενημέρωση.";
-        using var http = new HttpClient { Timeout = TimeSpan.FromSeconds(20) };
-        var m = JsonDocument.Parse(await http.GetStringAsync(manifestUrl)).RootElement;
-        var ver = m.GetProperty("version").GetString()!;
-        if (string.CompareOrdinal(ver, cur.Version) <= 0) return $"Η βάση είναι ενημερωμένη ({cur.Version}).";
-        var rulesUrl = m.GetProperty("url").GetString();
-        if (!IsHttpsUrl(rulesUrl)) return "Το αρχείο κανόνων του manifest πρέπει να είναι διεύθυνση https://. Δεν έγινε ενημέρωση.";
-        var bytes = await http.GetByteArrayAsync(rulesUrl!);
-        if (bytes.Length > MaxRulesBytes) return "Το αρχείο κανόνων είναι υπερβολικά μεγάλο. Δεν έγινε ενημέρωση.";
-        if (!Convert.ToHexString(SHA256.HashData(bytes)).Equals(m.GetProperty("sha256").GetString(), StringComparison.OrdinalIgnoreCase))
-            return "Αποτυχία ελέγχου SHA256. Δεν έγινε ενημέρωση.";
-        // Επικύρωση: έγκυρο αρχείο κανόνων (όχι «null») με έκδοση ίδια με του manifest
-        var parsed = JsonSerializer.Deserialize<Rules>(bytes, Opt);
-        if (parsed == null || !string.Equals(parsed.Version, ver, StringComparison.Ordinal))
-            return "Το αρχείο κανόνων δεν ταιριάζει με το manifest (έκδοση). Δεν έγινε ενημέρωση.";
-        Directory.CreateDirectory(Path.GetDirectoryName(UserFile)!);
-        // Ατομική εγγραφή: προσωρινό αρχείο + αντικατάσταση, ώστε διακοπή να μην αφήνει μισό rules.json
-        var tmp = UserFile + ".tmp";
-        File.WriteAllBytes(tmp, bytes);
-        File.Move(tmp, UserFile, overwrite: true);
-        return $"Ενημερώθηκε στην έκδοση {ver}. Επανυπολογίστε.";
+        using var http = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(20) };
+        return await TryUpdateCoreAsync(manifestUrl, cur, http, UserPath);
+    }
+
+    internal static async Task<string> TryUpdateCoreAsync(string manifestUrl, Rules cur, HttpClient http, string destination)
+    {
+        if (!IsHttpsUrl(manifestUrl)) return "Το manifest πρέπει να είναι διεύθυνση https://. Δεν έγινε ενημέρωση.";
+        using var deadline = new CancellationTokenSource(TimeSpan.FromSeconds(20));
+        try
+        {
+            var manifest = await ReadLimitedAsync(http, manifestUrl, MaxManifestBytes, deadline.Token);
+            using var doc = JsonDocument.Parse(manifest);
+            var m = doc.RootElement;
+            var ver = m.GetProperty("version").GetString();
+            var rulesUrl = m.GetProperty("url").GetString();
+            var sha = m.GetProperty("sha256").GetString();
+            if (string.IsNullOrWhiteSpace(ver) || ver.Length > 80 || sha is null || sha.Length != 64 || !sha.All(Uri.IsHexDigit))
+                return "Μη έγκυρο manifest. Δεν έγινε ενημέρωση.";
+            if (string.CompareOrdinal(ver, cur.Version) <= 0) return $"Η βάση είναι ενημερωμένη ({cur.Version}).";
+            if (!IsHttpsUrl(rulesUrl)) return "Το αρχείο κανόνων του manifest πρέπει να είναι διεύθυνση https://. Δεν έγινε ενημέρωση.";
+            var bytes = await ReadLimitedAsync(http, rulesUrl!, MaxRulesBytes, deadline.Token);
+            if (!Convert.ToHexString(SHA256.HashData(bytes)).Equals(sha, StringComparison.OrdinalIgnoreCase))
+                return "Αποτυχία ελέγχου SHA256. Δεν έγινε ενημέρωση.";
+            var parsed = JsonSerializer.Deserialize<Rules>(bytes, Opt);
+            if (parsed == null || !string.Equals(parsed.Version, ver, StringComparison.Ordinal))
+                return "Το αρχείο κανόνων δεν ταιριάζει με το manifest (έκδοση). Δεν έγινε ενημέρωση.";
+            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+            var tmp = destination + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                await File.WriteAllBytesAsync(tmp, bytes, deadline.Token);
+                deadline.Token.ThrowIfCancellationRequested();
+                File.Move(tmp, destination, overwrite: true);
+            }
+            finally { if (File.Exists(tmp)) File.Delete(tmp); }
+            return $"Ενημερώθηκε στην έκδοση {ver}. Επανυπολογίστε.";
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or JsonException or InvalidOperationException or KeyNotFoundException or OperationCanceledException or UnauthorizedAccessException)
+        {
+            return "Αποτυχία ασφαλούς ενημέρωσης κανόνων. Δεν έγινε ενημέρωση.";
+        }
+    }
+
+    internal const int MaxManifestBytes = 64 * 1024;
+    internal static async Task<byte[]> ReadLimitedAsync(HttpClient http, string url, int maxBytes, CancellationToken ct)
+    {
+        using var response = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
+        response.EnsureSuccessStatusCode(); // redirects are not followed by the production handler
+        if (response.Content.Headers.ContentLength > maxBytes) throw new IOException("Response too large");
+        using var stream = await response.Content.ReadAsStreamAsync(ct);
+        using var output = new MemoryStream();
+        var buffer = new byte[8192];
+        int n;
+        while ((n = await stream.ReadAsync(buffer.AsMemory(), ct)) != 0)
+        {
+            if (output.Length + n > maxBytes) throw new IOException("Response too large");
+            output.Write(buffer, 0, n);
+        }
+        return output.ToArray();
     }
 
     /// Μέγιστο μέγεθος αρχείου κανόνων που δέχεται η αυτόματη ενημέρωση.
     public const int MaxRulesBytes = 10 * 1024 * 1024;
 
     /// Δέχεται μόνο απόλυτες διευθύνσεις https://.
-    public static bool IsHttpsUrl(string? url) => Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme == Uri.UriSchemeHttps;
+    public static bool IsHttpsUrl(string? url) => Uri.TryCreate(url, UriKind.Absolute, out var u) && u.Scheme == Uri.UriSchemeHttps && !string.IsNullOrEmpty(u.Host) && string.IsNullOrEmpty(u.UserInfo);
 }
 
 public class LowIncomeStep

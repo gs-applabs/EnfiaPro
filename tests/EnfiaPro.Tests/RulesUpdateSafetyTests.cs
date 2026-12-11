@@ -1,3 +1,4 @@
+using System.Net.Http;
 using EnfiaPro.Services;
 using Xunit;
 
@@ -10,6 +11,7 @@ public class RulesUpdateSafetyTests
     [InlineData("https://example.org/manifest.json", true)]
     [InlineData("HTTPS://example.org/manifest.json", true)]
     [InlineData("http://example.org/manifest.json", false)]
+    [InlineData("https://user:password@example.org/manifest.json", false)]
     [InlineData("file:///C:/rules.json", false)]
     [InlineData("ftp://example.org/rules.json", false)]
     [InlineData("//example.org/rules.json", false)]
@@ -23,5 +25,39 @@ public class RulesUpdateSafetyTests
         var msg = await RulesRepository.TryUpdateAsync("http://127.0.0.1:1/m.json", T.Rules());
         Assert.Contains("https", msg); Assert.Contains("Δεν έγινε", msg);
     }
+    private sealed class ReplyHandler(Func<HttpRequestMessage, HttpResponseMessage> respond) : System.Net.Http.HttpMessageHandler
+    {
+        protected override Task<System.Net.Http.HttpResponseMessage> SendAsync(System.Net.Http.HttpRequestMessage request, CancellationToken ct) => Task.FromResult(respond(request));
+    }
+
+    [Theory]
+    [InlineData("redirect")]
+    [InlineData("oversize")]
+    [InlineData("digest")]
+    public async Task UnsafeUpdatePreservesExistingRules(string mode)
+    {
+        var dir = System.IO.Directory.CreateTempSubdirectory();
+        var dest = System.IO.Path.Combine(dir.FullName, "rules.json");
+        try
+        {
+            System.IO.File.WriteAllText(dest,"existing");
+            int calls=0;
+            using var http=new System.Net.Http.HttpClient(new ReplyHandler(_=>{
+                calls++;
+                if(mode=="redirect")return new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.Redirect);
+                var content=calls==1
+                    ? new System.Net.Http.StringContent(mode=="oversize"?new string('x',RulesRepository.MaxManifestBytes+1):System.Text.Json.JsonSerializer.Serialize(new {version="zzzz",url="https://example.org/rules.json",sha256=new string('0',64)}))
+                    : new System.Net.Http.StringContent("{}");
+                return new System.Net.Http.HttpResponseMessage(System.Net.HttpStatusCode.OK){Content=content};
+            }));
+            var msg=await RulesRepository.TryUpdateCoreAsync("https://example.org/manifest.json",T.Rules(),http,dest);
+            Assert.Contains("Δεν έγινε",msg);
+            Assert.Equal("existing",System.IO.File.ReadAllText(dest));
+            Assert.Single(System.IO.Directory.GetFiles(dir.FullName));
+            Assert.Equal(mode=="digest"?2:1,calls);
+        }
+        finally { dir.Delete(true); }
+    }
+
     [Fact] public void MaxRulesBytes_Is10MB() => Assert.Equal(10 * 1024 * 1024, RulesRepository.MaxRulesBytes);
 }
