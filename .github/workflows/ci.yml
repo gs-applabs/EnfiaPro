@@ -11,3 +11,35 @@ jobs:
         with:
           dotnet-version: 11.0.x
       - run: dotnet test tests/EnfiaPro.Tests -m:1 --nologo
+      - name: Validate installer script syntax
+        shell: pwsh
+        run: |
+          $tokens = $null; $errors = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path 'installer/build.ps1').Path, [ref]$tokens, [ref]$errors)
+          if ($errors.Count -gt 0) { $errors | Out-String | Write-Host; throw 'Installer script syntax invalid' }
+      - name: Ensure Inno Setup is available on the disposable runner
+        shell: pwsh
+        run: |
+          $paths = @("$env:LOCALAPPDATA\Programs\Inno Setup 7\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 7\ISCC.exe", "$env:ProgramFiles\Inno Setup 7\ISCC.exe",
+                     "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe", "$env:ProgramFiles\Inno Setup 6\ISCC.exe")
+          if (-not ($paths | Where-Object { Test-Path -LiteralPath $_ })) {
+            choco install innosetup -y --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'Inno Setup installation failed' }
+          }
+      - name: Build exact installer and verify packaged payload
+        shell: pwsh
+        run: |
+          ./installer/build.ps1
+          $setups = @(Get-ChildItem release -Recurse -Filter 'EnfiaPro-Setup-*.exe')
+          if ($setups.Count -ne 1) { throw 'Expected one generated installer' }
+          $exe = $setups[0].FullName
+          $expected = ((Get-Content -LiteralPath "$exe.sha256" -Raw).Trim() -split '\s+')[0]
+          if ((Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash -ne $expected) { throw 'Installer checksum mismatch' }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: enfia-exact-installer
+          path: |
+            release/*-assets/*.exe
+            release/*-assets/*.sha256
+          if-no-files-found: error
+          retention-days: 7
