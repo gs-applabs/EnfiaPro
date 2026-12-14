@@ -17,6 +17,7 @@ public class AiUpdateWindow : Window
     readonly CheckBox chkCheck = new() { Content = "Πρώτα έλεγχος για νέους νόμους (απαιτεί σύνδεση)", IsChecked = true, Margin = new Thickness(0, 6, 0, 0) };
     readonly Button bPack = new() { Content = "📦 1. Δημιουργία πακέτου ανάλυσης" }, bFolder = new() { Content = "📂 Άνοιγμα φακέλου" }, bCopy = new() { Content = "📋 Αντιγραφή για claude.ai (δωρεάν)" }, bCode = new() { Content = "🤖 Εκτέλεση με Claude Code (Pro/Max)" },
         bFile = new() { Content = "📁 Επιλογή αρχείου…" }, bCheck = new() { Content = "🔎 2. Έλεγχος αλλαγών" }, bApply = new() { Content = "✅ Εφαρμογή αλλαγών", IsEnabled = false }, bMark = new() { Content = "✔ Δεν χρειάζεται αλλαγή – σημείωση ως ελεγμένα", ToolTip = "Βγάζει τα ΦΕΚ/ειδοποιήσεις του πακέτου από τις εκκρεμότητες χωρίς να αλλάξει κανόνες" };
+    readonly Button bRestore = new() { Content = "↩ Επαναφορά κανόνων…", ToolTip = "Επιστροφή σε αντίγραφο ασφαλείας προηγούμενων κανόνων (με επιβεβαίωση)" };
     readonly TextBlock hint = new() { Text = "Ο έλεγχος ενεργοποιεί το «Εφαρμογή»", VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap, MaxWidth = 300 };
     string? pkg; PatchResult? last; string? currentJson;
 
@@ -38,7 +39,7 @@ public class AiUpdateWindow : Window
         var foot = new DockPanel { Margin = new Thickness(0, 10, 0, 0) };
         bApply.Padding = new Thickness(18, 8, 18, 8); bApply.FontWeight = FontWeights.SemiBold; bApply.Margin = new Thickness(8, 0, 0, 0); bApply.ToolTip = "Ενεργοποιείται μετά από «Έλεγχος αλλαγών» χωρίς σφάλματα";
         DockPanel.SetDock(bApply, Dock.Right); foot.Children.Add(bApply);
-        var left = new WrapPanel { VerticalAlignment = VerticalAlignment.Center }; foreach (var b in new[] { bFile, bCheck, bMark }) { b.Margin = new Thickness(0, 0, 8, 4); left.Children.Add(b); }
+        var left = new WrapPanel { VerticalAlignment = VerticalAlignment.Center }; foreach (var b in new[] { bFile, bCheck, bMark, bRestore }) { b.Margin = new Thickness(0, 0, 8, 4); left.Children.Add(b); }
         left.Children.Add(hint); foot.Children.Add(left);
         DockPanel.SetDock(foot, Dock.Bottom); root.Children.Add(foot);                                  // πάντα ορατό, ό,τι μέγεθος κι αν έχει το παράθυρο
         paste.Height = 110; DockPanel.SetDock(paste, Dock.Top); root.Children.Add(paste);
@@ -53,6 +54,8 @@ public class AiUpdateWindow : Window
         bCheck.Click += (_, _) => Check();
         bApply.Click += (_, _) => Apply();
         bMark.Click += (_, _) => MarkOnly();
+        bRestore.Click += (_, _) => PickBackup();
+        bRestore.IsEnabled = AiUpdate.ListBackups().Count > 0;
         paste.TextChanged += (_, _) => { bApply.IsEnabled = false; bApply.Content = "✅ Εφαρμογή αλλαγών"; hint.Text = "Ο έλεγχος ενεργοποιεί το «Εφαρμογή»"; };
         if (preloadFile != null && File.Exists(preloadFile)) { paste.Text = File.ReadAllText(preloadFile, Encoding.UTF8); Loaded += (_, _) => Check(); }
         else { var latest = Path.Combine(AiUpdate.BaseFolder, "latest.txt"); if (File.Exists(latest)) { pkg = File.ReadAllText(latest).Trim().Trim('﻿'); if (!Directory.Exists(pkg)) pkg = null; else status.Text = "Τελευταίο πακέτο: " + pkg; } }
@@ -142,6 +145,32 @@ public class AiUpdateWindow : Window
         bApply.IsEnabled = false; status.Text = $"Σημειώθηκαν ως ελεγμένα: {na} ειδοποιήσεις, {nd} έγγραφα. Δεν θα ξαναεμφανιστούν.";
     }
 
+    void PickBackup()
+    {
+        var d = new Microsoft.Win32.OpenFileDialog { Filter = "Αντίγραφα κανόνων (rules_*.json)|rules_*.json", Title = "Ποιο αντίγραφο κανόνων να επανέλθει;", InitialDirectory = AiUpdate.BackupFolder };
+        if (d.ShowDialog(this) != true) return;
+        var error = RestoreBackup(d.FileName, q => Dlg.Show(q, "Επαναφορά κανόνων", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes);
+        if (error != null) Dlg.Show("Δεν έγινε επαναφορά: " + error, "Επαναφορά κανόνων", MessageBoxButton.OK, MessageBoxImage.Warning);
+    }
+
+    /// Επαναφέρει το αντίγραφο μόνο αν το «confirm» απαντήσει ναι. Επιστρέφει μήνυμα σφάλματος ή null.
+    internal string? RestoreBackup(string path, Func<string, bool> confirm)
+    {
+        try
+        {
+            var version = RulesRepository.ValidateRulesJson(File.ReadAllText(path, Encoding.UTF8));
+            var now = RulesRepository.Load().Version;
+            if (!confirm($"Θα επανέλθουν οι κανόνες της έκδοσης {version} (αντίγραφο της {File.GetLastWriteTime(path):dd/MM/yyyy HH:mm}). Τώρα ισχύει η έκδοση {now}.\n\nΟι τωρινοί κανόνες θα κρατηθούν σε νέο αντίγραφο, ώστε να μπορείτε να αναιρέσετε την επαναφορά. Όσα ΦΕΚ σημειώθηκαν ως ελεγμένα δεν ξαναμπαίνουν στις εκκρεμότητες.\n\nΝα γίνει η επαναφορά;")) return null;
+            var (backup, _) = AiUpdate.Rollback(path);
+            // Ό,τι είχε ελεγχθεί πάνω στους προηγούμενους κανόνες πρέπει να ξαναελεγχθεί πριν εφαρμοστεί.
+            last = null; currentJson = null; bApply.IsEnabled = false; bRestore.IsEnabled = true;
+            onInstalled?.Invoke();
+            status.Text = $"Επανήλθαν οι κανόνες της έκδοσης {version}. Αντίγραφο των προηγούμενων: {backup}";
+            return null;
+        }
+        catch (Exception ex) { return ex.Message; }
+    }
+
     void Apply()
     {
         if (last == null) return;
@@ -152,11 +181,11 @@ public class AiUpdateWindow : Window
         if (Dlg.Show(q, "Εφαρμογή αλλαγών", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
         try
         {
-            var (bak, target) = AiUpdate.Install(last.Json, currentJson);
-            onInstalled?.Invoke(); bApply.IsEnabled = false;
+            var (bak, _) = AiUpdate.Install(last.Json, currentJson);
+            onInstalled?.Invoke(); bApply.IsEnabled = false; bRestore.IsEnabled = true;
             var (ids, docs) = Pending(); AiUpdate.MarkReviewed(ids, docs); onReviewed?.Invoke(ids);                 // ενσωματώθηκαν → φεύγουν από τις εκκρεμότητες
             status.Text = "Εφαρμόστηκε. Αντίγραφο ασφαλείας: " + bak;
-            Dlg.Show("Οι κανόνες ενημερώθηκαν.\n\nΑντίγραφο των προηγούμενων: " + bak + "\nΓια επαναφορά: αντιγράψτε το πάνω στο " + target + " (ή διαγράψτε το αρχείο για να επανέλθουν οι ενσωματωμένοι κανόνες).", "Ενημέρωση κανόνων", MessageBoxButton.OK, MessageBoxImage.Information);
+            Dlg.Show("Οι κανόνες ενημερώθηκαν.\n\nΑντίγραφο των προηγούμενων: " + bak + "\nΓια επαναφορά: κουμπί «Επαναφορά κανόνων…» σε αυτό το παράθυρο.", "Ενημέρωση κανόνων", MessageBoxButton.OK, MessageBoxImage.Information);
         }
         catch (Exception ex) { Dlg.Show("Αποτυχία εγγραφής: " + ex.Message, "Ενημέρωση κανόνων", MessageBoxButton.OK, MessageBoxImage.Warning); }
     }
