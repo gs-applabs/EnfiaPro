@@ -67,15 +67,15 @@ public class E9YearsView : UserControl
         DockPanel.SetDock(info, Dock.Top); right.Children.Add(info);
         var acts = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) }; DockPanel.SetDock(acts, Dock.Top);
         acts.Children.Add(new TextBlock { Text = "Δήλωση:", VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 6, 4) }); acts.Children.Add(list);
-        acts.Children.Add(Btn("📥 Εισαγωγή από Excel…", Import_Click, "Εισαγωγή αρχείου Ε9 (Excel με τη διάταξη του εντύπου)"));
-        acts.Children.Add(Btn("💾 Λίστα εργασίας → έτος…", Snapshot_Click, "Αποθήκευση της τρέχουσας λίστας ακινήτων ως δήλωση ενός έτους"));
-        acts.Children.Add(Btn("🗑 Διαγραφή", Delete_Click, "Διαγραφή της τοπικής εικόνας (δεν επηρεάζει το myAADE)"));
-        acts.Children.Add(Btn("➡ Αντιγραφή στη λίστα εργασίας", ToWork_Click, "Αντιγράφει τις γραμμές του επιλεγμένου έτους στη λίστα εργασίας"));
-        acts.Children.Add(Btn("⇄ Σύγκριση δύο ετών…", CompareYears_Click, "Αναφορά διαφορών δύο τοπικών δηλώσεων χωρίς αλλαγή της λίστας εργασίας"));
-        acts.Children.Add(Btn("⇄ Σύγκριση με τη λίστα εργασίας", Compare_Click, "Βρίσκει νέα, αλλαγμένα και διαγραμμένα ακίνητα και προτείνει κωδικούς μεταβολής"));
-        acts.Children.Add(Btn("📊 Εξαγωγή Ε9 Excel", Export_Click, "Εξαγωγή του επιλεγμένου έτους στη μορφή του εντύπου"));
-        acts.Children.Add(Btn("📋 Οδηγός πεδίων για myAADE", Guide_Click, "Αντιγράφει, γραμμή-γραμμή, τον αριθμό στήλης και την τιμή κάθε πεδίου για συμπλήρωση στη φόρμα του myAADE"));
-        acts.Children.Add(Btn("📋 Γραμμές TSV", Tsv_Click, "Αντιγράφει τις γραμμές με τη σειρά στηλών του εντύπου"));
+        acts.Children.Add(Btn("M9,1 V12 M4,7 L9,12 L14,7 M2,12 V17 H16 V12","Εισαγωγή από Excel…", Import_Click, "Εισαγωγή αρχείου Ε9 (Excel με τη διάταξη του εντύπου)"));
+        acts.Children.Add(Btn("M2,2 H13 L16,5 V16 H2 Z M5,2 V7 H12 V2 M5,16 V11 H13 V16","Λίστα εργασίας → έτος…", Snapshot_Click, "Αποθήκευση της τρέχουσας λίστας ακινήτων ως δήλωση ενός έτους"));
+        acts.Children.Add(Btn("M2,5 H16 M6,5 V2 H12 V5 M4,5 L5,17 H13 L14,5 M8,8 V14 M10,8 V14","Διαγραφή", Delete_Click, "Διαγραφή της τοπικής εικόνας (δεν επηρεάζει το myAADE)"));
+        acts.Children.Add(Btn("M2,9 H16 M10,3 L16,9 L10,15","Αντιγραφή στη λίστα εργασίας", ToWork_Click, "Αντιγράφει τις γραμμές του επιλεγμένου έτους στη λίστα εργασίας"));
+        acts.Children.Add(Btn("M2,5 H16 L12,1 M16,13 H2 L6,17","Σύγκριση δύο ετών…", CompareYears_Click, "Αναφορά διαφορών δύο τοπικών δηλώσεων χωρίς αλλαγή της λίστας εργασίας"));
+        acts.Children.Add(Btn("M2,5 H16 L12,1 M16,13 H2 L6,17","Σύγκριση με τη λίστα εργασίας", Compare_Click, "Βρίσκει νέα, αλλαγμένα και διαγραμμένα ακίνητα και προτείνει κωδικούς μεταβολής"));
+        acts.Children.Add(Btn("M2,16 V2 M2,16 H17 M6,12 V8 M10,12 V4 M14,12 V6","Εξαγωγή Ε9 Excel", Export_Click, "Εξαγωγή του επιλεγμένου έτους στη μορφή του εντύπου"));
+        acts.Children.Add(Btn("M2,3 H16 V16 H2 Z M2,7 H16 M7,7 V16 M2,11 H16","Οδηγός πεδίων για myAADE", Guide_Click, "Αντιγράφει, γραμμή-γραμμή, τον αριθμό στήλης και την τιμή κάθε πεδίου για συμπλήρωση στη φόρμα του myAADE"));
+        acts.Children.Add(Btn("M6,6 H16 V17 H6 Z M3,13 H2 V2 H12 V3","Γραμμές TSV", Tsv_Click, "Αντιγράφει τις γραμμές με τη σειρά στηλών του εντύπου"));
         right.Children.Add(acts);
         foreach (var (h, path) in new[] { ("ΑΤΑΚ", "Atak"), ("Είδος", "Kind"), ("Κατηγορία", "CategoryCode"), ("Νομός", "Unit"), ("Δήμος", "Municipality"), ("Οδός", "Street"), ("Εμβαδόν", "Area"), ("Βοηθ.", "AuxArea"),
                   ("Ποσοστό %", "OwnershipPct"), ("Δικαίωμα", "RightCode"), ("Έτος κατ.", "BuildYear"), ("Κωδ. μεταβολής", "ChangeCode") })
@@ -93,7 +93,27 @@ public class E9YearsView : UserControl
     }
 
     static UIElement Docked(UIElement e, System.Windows.Controls.Dock d) { DockPanel.SetDock(e, d); return e; }
-    Button Btn(string text, RoutedEventHandler h, string tip) { var b = new Button { Content = text, ToolTip = tip }; b.Click += h; return b; }
+    Button Btn(string geometry, string text, RoutedEventHandler h, string tip)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        var glyph = new System.Windows.Shapes.Path
+        {
+            Data = System.Windows.Media.Geometry.Parse(geometry),
+            Width = 19, Height = 19, StrokeThickness = 1.6,
+            StrokeLineJoin = System.Windows.Media.PenLineJoin.Round,
+            VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0,0,8,0)
+        };
+        glyph.SetBinding(System.Windows.Shapes.Shape.StrokeProperty, new System.Windows.Data.Binding("Foreground")
+        {
+            RelativeSource = new System.Windows.Data.RelativeSource(System.Windows.Data.RelativeSourceMode.FindAncestor, typeof(Button), 1)
+        });
+        row.Children.Add(glyph);
+        row.Children.Add(new TextBlock { Text = text, VerticalAlignment = VerticalAlignment.Center });
+        var b = new Button { Content = row, ToolTip = tip, MinHeight = 34, Margin = new Thickness(0,0,6,6), Padding = new Thickness(9,4,9,4) };
+        System.Windows.Automation.AutomationProperties.SetName(b, text);
+        b.Click += h;
+        return b;
+    }
     E9Declaration? Sel => list.SelectedItem as E9Declaration;
     void Warn(string m) => Dlg.Show(m, "ΕΝΦΙΑ Pro", MessageBoxButton.OK, MessageBoxImage.Information);
 
