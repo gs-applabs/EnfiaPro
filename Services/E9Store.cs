@@ -25,13 +25,19 @@ public record E9ImportResult(E9Declaration Declaration, List<string> Warnings);
 /// Μετατροπή γραμμών του εντύπου Ε9 (Πίνακας 1 / Πίνακας 2, στήλες με τη σειρά του εντύπου) σε ακίνητα της εφαρμογής.
 public static class E9Rows
 {
-    public static double ParseNum(string s)
+    public static double ParseNum(string s) => TryParseNum(s, out var value) ? value : 0;
+
+    // Share the existing decimal convention, but let import distinguish blank
+    // values from malformed or non-finite numbers instead of silently using zero.
+    internal static bool TryParseNum(string? s, out double value)
     {
-        if (string.IsNullOrWhiteSpace(s)) return 0;
+        value = 0;
+        if (string.IsNullOrWhiteSpace(s)) return true;
         s = s.Trim().Replace(" ", "");
         if (s.Contains(',') && s.Contains('.')) s = s.Replace(".", "").Replace(',', '.');
         else if (s.Contains(',')) s = s.Replace(',', '.');
-        return double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : 0;
+        return double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out value)
+            && double.IsFinite(value);
     }
     static bool IsX(string s) => s.Equals("Χ", StringComparison.OrdinalIgnoreCase) || s.Equals("X", StringComparison.OrdinalIgnoreCase);
 

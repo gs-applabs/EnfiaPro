@@ -117,12 +117,27 @@ public static class E9Import
                 var cells = new string[nums.Length]; bool any = false;
                 for (int k = 0; k < nums.Length; k++) { cells[k] = Cell(ws.Cell(r, col + k)); if (cells[k] != "") any = true; }
                 if (!any) continue;
+                ValidateNumericCells(cells, is1, ws.Name, r, col);
                 dec.Properties.Add(is1 ? E9Rows.FromRow1(cells) : E9Rows.FromRow2(cells));
             }
         }
         if (dec.Properties.Count == 0) warn.Add("Δεν βρέθηκαν γραμμές ακινήτων στο αρχείο.");
         if (dec.Year == 0) { dec.Year = DateTime.Now.Year - 1; warn.Add($"Δεν βρέθηκε έτος δήλωσης· χρησιμοποιήθηκε το {dec.Year} – διορθώστε το αν χρειάζεται."); }
         return new E9ImportResult(dec, warn);
+    }
+
+    // These are exactly the numeric fields consumed by E9Rows, not a tax-law
+    // validation. Reject the entire import before returning a partial declaration.
+    private static void ValidateNumericCells(string[] cells, bool table1, string sheet, int row, int firstColumn)
+    {
+        int[] columns = table1 ? new[] { 14, 20, 21, 22, 23, 25, 28, 29, 31 }
+                               : new[] { 8, 11, 12, 13, 14, 15, 16, 17, 21, 24 };
+        foreach (var k in columns)
+        {
+            if (!E9Rows.TryParseNum(cells[k], out var value) ||
+                (table1 && (k == 14 || k == 23) && (value != Math.Truncate(value) || value < int.MinValue || value > int.MaxValue)))
+                throw new InvalidDataException($"Φύλλο «{sheet}», γραμμή {row}, στήλη {firstColumn + k}: μη αποδεκτός αριθμός. Διορθώστε το αρχείο πριν από την εισαγωγή.");
+        }
     }
 
     static string Cell(IXLCell c)
