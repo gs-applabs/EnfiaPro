@@ -170,9 +170,14 @@ public class E9YearsView : UserControl
     void Compare_Click(object s, RoutedEventArgs e)
     {
         var d = Sel; if (d == null) { Warn("Επιλέξτε το έτος που θα χρησιμοποιηθεί ως βάση σύγκρισης."); return; }
-        var work = getWork(); var ch = E9Tools.Compare(d.Properties, work);
+        var work = getWork();
+        if (!string.IsNullOrWhiteSpace(d.Afm) && !string.IsNullOrWhiteSpace(afm()) && d.Afm.Trim() != afm().Trim())
+        { Warn("Η βάση σύγκρισης έχει διαφορετικό ΑΦΜ."); return; }
+        List<E9Change> ch;
+        try { ch = E9Tools.Compare(d.Properties, work); }
+        catch (InvalidOperationException ex) { Warn(ex.Message); return; }
         var sb = new StringBuilder($"Σύγκριση: βάση = Ε9 {d.Year} ({d.Properties.Count} γραμμές) → λίστα εργασίας ({work.Count} γραμμές)\n\n");
-        if (ch.Count == 0) sb.AppendLine("✔ Δεν υπάρχουν διαφορές – δεν απαιτείται δήλωση μεταβολής.");
+        if (ch.Count == 0) sb.AppendLine("Δεν εντοπίστηκαν διαφορές στα διαθέσιμα πεδία των τοπικών δεδομένων.");
         foreach (var c in ch)
         {
             var p = c.Current ?? c.Previous!; var title = string.IsNullOrWhiteSpace(p.Atak) ? p.Street : "ΑΤΑΚ " + p.Atak;
@@ -185,7 +190,14 @@ public class E9YearsView : UserControl
         win.SetResourceReference(BackgroundProperty, "BgBrush"); win.SetResourceReference(ForegroundProperty, "FgBrush");
         apply.Click += (_, _) =>
         { foreach (var c in ch.Where(x => x.Code != "3" && x.Current != null)) c.Current!.ChangeCode = c.Code; dirty(); status("Ορίστηκαν κωδικοί μεταβολής (1/2) στη λίστα εργασίας. Οι διαγραφές (3) δεν υπάρχουν στη λίστα – χρησιμοποιήστε «μόνο οι μεταβολές»."); win.Close(); };
-        only.Click += (_, _) => { setWork(E9Tools.ChangeDeclaration(ch), true); status($"Η λίστα εργασίας περιέχει πλέον μόνο τις {ch.Count} μεταβολές (με κωδικούς 1/2/3) – έτοιμη για Ε9 μεταβολών."); win.Close(); };
+        only.IsEnabled = ch.Count > 0;
+        apply.IsEnabled = ch.Any(x => x.Code != "3");
+        only.Click += (_, _) =>
+        {
+            if (MessageBox.Show(win, "Να αντικατασταθεί η λίστα εργασίας με τις προτεινόμενες μεταβολές; Ελέγξτε πρώτα τα στοιχεία.", "Επιβεβαίωση", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+            setWork(E9Tools.ChangeDeclaration(ch), true);
+            status($"Η λίστα εργασίας περιέχει {ch.Count} προτεινόμενες μεταβολές προς έλεγχο."); win.Close();
+        };
         var bar = new WrapPanel { Margin = new Thickness(8) }; bar.Children.Add(apply); bar.Children.Add(only); DockPanel.SetDock(bar, Dock.Bottom);
         var dp = new DockPanel(); dp.Children.Add(bar); dp.Children.Add(txt); win.Content = dp; win.ShowDialog();
     }

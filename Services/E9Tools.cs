@@ -14,21 +14,33 @@ public static class E9Tools
 
     static IEnumerable<(string Label, string A, string B)> Diffs(PropertyItem a, PropertyItem b)
     {
-        string N(double v) => v.ToString("0.#####", System.Globalization.CultureInfo.InvariantCulture);
-        yield return ("Εμβαδόν", N(a.Area), N(b.Area)); yield return ("Βοηθητικοί χώροι", N(a.AuxArea), N(b.AuxArea));
-        yield return ("Ποσοστό συνιδιοκτησίας", N(a.OwnershipPct), N(b.OwnershipPct)); yield return ("Είδος δικαιώματος", E9Excel.EffectiveRight(a), E9Excel.EffectiveRight(b));
-        yield return ("Έτος κατασκευής", a.BuildYear.ToString(), b.BuildYear.ToString()); yield return ("Κατηγορία", E9Excel.EffectiveCategory(a), E9Excel.EffectiveCategory(b));
-        yield return ("Όροφος", E9Excel.EffectiveFloor(a), E9Excel.EffectiveFloor(b)); yield return ("Ειδικές συνθήκες", E9Excel.EffectiveSpecialCondition(a), E9Excel.EffectiveSpecialCondition(b));
-        yield return ("Οδός", E9Excel.Caps(a.Street), E9Excel.Caps(b.Street)); yield return ("Χρήση", E9Excel.EffectiveUse(a), E9Excel.EffectiveUse(b));
-        yield return ("Αρ. παροχής ρεύματος", a.PowerSupplyNo, b.PowerSupplyNo); yield return ("ΑΦΜ επικαρπωτή", a.UsufructAfm, b.UsufructAfm);
-        yield return ("Ηλεκτροδοτούμενο", a.Electrified.ToString(), b.Electrified.ToString()); yield return ("Ειδική κατηγορία", a.SpecialCategoryCode, b.SpecialCategoryCode);
+        if (a.Kind != b.Kind)
+        {
+            yield return ("Είδος ακινήτου", a.Kind.ToString(), b.Kind.ToString());
+            yield break;
+        }
+        bool field = a.Kind == PropKind.Field;
+        var spec = field ? E9Excel.Table2 : E9Excel.Table1;
+        var old = field ? E9Excel.Row2(a) : E9Excel.Row1(a);
+        var next = field ? E9Excel.Row2(b) : E9Excel.Row1(b);
+        // Compare the actual exported data, including all land and field attributes,
+        // not just a subset of common building fields. The last column is the change code.
+        for (int i = 1; i < spec.Length - 1; i++)
+            yield return ($"({spec[i].No}) {spec[i].Group} {spec[i].Title}".Trim(), old[i], next[i]);
     }
 
     /// Σύγκριση προηγούμενης και τρέχουσας κατάστασης: νέα ακίνητα → κωδικός 1, αλλαγμένα → 2, διαγραμμένα → 3.
     public static List<E9Change> Compare(IEnumerable<PropertyItem> previous, IEnumerable<PropertyItem> current)
     {
-        var prev = previous.GroupBy(KeyOf).ToDictionary(g => g.Key, g => g.First());
-        var cur = current.GroupBy(KeyOf).ToDictionary(g => g.Key, g => g.First());
+        static Dictionary<string, PropertyItem> Index(IEnumerable<PropertyItem> rows)
+        {
+            var groups = rows.GroupBy(KeyOf, StringComparer.Ordinal).ToArray();
+            if (groups.Any(g => g.Count() != 1))
+                throw new InvalidOperationException("Υπάρχουν μη μοναδικές αντιστοιχίσεις ακινήτων. Ελέγξτε τους ΑΤΑΚ και τα στοιχεία πριν δημιουργήσετε μεταβολές.");
+            return groups.ToDictionary(g => g.Key, g => g.Single(), StringComparer.Ordinal);
+        }
+        var prev = Index(previous);
+        var cur = Index(current);
         var res = new List<E9Change>();
         foreach (var (k, c) in cur)
         {
