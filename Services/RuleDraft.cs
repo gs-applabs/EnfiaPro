@@ -41,10 +41,32 @@ public static class RuleDraft
     public static string Save(IEnumerable<LawAlert> alerts, string? folder = null)
     {
         folder ??= Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "EnfiaPro", "drafts");
-        Directory.CreateDirectory(folder);
         var src = RulesRepository.ActivePath();
-        var path = Path.Combine(folder, $"rules_draft_{DateTime.Now:yyyyMMdd}.json");
-        File.WriteAllText(path, Build(File.ReadAllText(src, Encoding.UTF8), alerts, DateTime.Now), new UTF8Encoding(true));
-        return path;
+        return SaveSnapshot(File.ReadAllText(src, Encoding.UTF8), alerts, folder, DateTime.Now);
+    }
+
+    // An editorial draft is user work, not a disposable download. Publish each
+    // completed snapshot atomically under a unique name and never replace a draft.
+    internal static string SaveSnapshot(string rulesJson, IEnumerable<LawAlert> alerts, string folder, DateTime now)
+    {
+        var content = Build(rulesJson, alerts, now);
+        Directory.CreateDirectory(folder);
+        var path = Path.Combine(folder, $"rules_draft_{now:yyyyMMdd_HHmmss}_{Guid.NewGuid():N}.json");
+        var temp = path + ".tmp";
+        try
+        {
+            using (var stream = new FileStream(temp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            {
+                using (var writer = new StreamWriter(stream, new UTF8Encoding(true), 1024, leaveOpen: true))
+                    writer.Write(content);
+                stream.Flush(flushToDisk: true);
+            }
+            File.Move(temp, path, overwrite: false);
+            return path;
+        }
+        finally
+        {
+            if (File.Exists(temp)) File.Delete(temp);
+        }
     }
 }
