@@ -17,12 +17,6 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 11.0.x
-      - uses: actions/checkout@v7
-        with:
-          repository: gs-applabs/Opsis.UI-public
-          ref: 55271412f29883642949f5391263da029aaf33c5
-          path: ui-provider
-          persist-credentials: false
       - name: Fetch and verify exact pinned public candidate
         shell: powershell
         run: |
@@ -30,8 +24,7 @@ jobs:
           $lock = Get-Content .opsis/wpf061-candidate-lock.json -Raw | ConvertFrom-Json
           if ($lock.source -notmatch '^[a-f0-9]{40}$' -or $lock.zipSha256 -notmatch '^[a-fA-F0-9]{64}$' -or $lock.dllSha256 -notmatch '^[a-fA-F0-9]{64}$') { throw 'Invalid immutable candidate lock' }
           if ($lock.run -ne 49213215909 -or $lock.artifact -ne 16716909385 -or $lock.deliveryCommit -ne '55271412f29883642949f5391263da029aaf33c5') { throw 'Incorrect verified candidate artifact' }
-          if ((git -C ui-provider rev-parse HEAD).Trim() -ne $lock.deliveryCommit) { throw 'Wrong immutable provider commit' }
-          Copy-Item ui-provider/delivery/unified-0.7.0-exact/Opsis.UI.Wpf-0.6.1-net11.zip wpf061.zip
+          Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/gs-applabs/Opsis.UI-public/55271412f29883642949f5391263da029aaf33c5/delivery/unified-0.7.0-exact/Opsis.UI.Wpf-0.6.1-net11.zip' -OutFile wpf061.zip
           if ((Get-FileHash wpf061.zip -Algorithm SHA256).Hash -ne $lock.zipSha256) { throw 'Wrong ZIP SHA256' }
           Expand-Archive wpf061.zip candidate-wpf061
           $manifest = Get-Content candidate-wpf061/manifest.json -Raw | ConvertFrom-Json
