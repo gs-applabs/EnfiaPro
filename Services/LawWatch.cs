@@ -52,7 +52,14 @@ public class LawWatchService
     static string StateFile => StateFileOverride ?? DefaultStateFile;
     readonly LawWatchRule W; readonly HttpClient http;
 
-    public class State { public List<string> Acknowledged { get; set; } = new(); public DateTime LastRun { get; set; } public int PendingCount { get; set; } /** ΦΕΚ Α΄ που έχουν ήδη σαρωθεί από PDF του ET.gr (δεν ξανακατεβαίνουν) */ public List<string> ScannedPdf { get; set; } = new(); }
+    public class State { public List<string> Acknowledged { get; set; } = new(); public DateTime LastRun { get; set; } public int PendingCount { get; set; } /** ΦΕΚ Α΄ που έχουν ήδη σαρωθεί από PDF του ET.gr (δεν ξανακατεβαίνουν) */ public List<string> ScannedPdf { get; set; } = new();
+        /// Ουρά ελέγχου: ειδοποιήσεις που δεν έχουν ακόμη ελεγχθεί από άνθρωπο (δεν χάνονται αν η πηγή δεν ξαναδιαβαστεί).
+        public List<LawAlert> Queue { get; set; } = new(); public string QueueBaseline { get; set; } = "";
+        /// Προέλευση κάθε PDF του Εθνικού Τυπογραφείου που κατέβηκε.
+        public List<PdfSource> Sources { get; set; } = new(); public int ScanFormat { get; set; } }
+    public record PdfSource(string Label, string Url, string Sha256, long Bytes, DateTime RetrievedUtc);
+    const int CurrentScanFormat = 2;
+    static readonly object StateLock = new();
     /// Εξαγωγή κειμένου από PDF (αντικαθίσταται στα τεστ)· προεπιλογή PDFium όπως το pipeline του legalize.
     public Func<byte[], string> PdfText { get; set; } = OcrService.ExtractTextOrOcr;
     /// Μέγιστος αριθμός PDF που κατεβαίνουν ανά έλεγχο (τα ΦΕΚ είναι 1–10 MB).
@@ -68,8 +75,36 @@ public class LawWatchService
     public static State LoadState()
     { try { return File.Exists(StateFile) ? JsonSerializer.Deserialize<State>(File.ReadAllText(StateFile)) ?? new() : new(); } catch { return new(); } }
     static void SaveState(State s)
-    { Directory.CreateDirectory(Path.GetDirectoryName(StateFile)!); File.WriteAllText(StateFile, JsonSerializer.Serialize(s)); }
-    public static void Acknowledge(string id) { var s = LoadState(); if (!s.Acknowledged.Contains(id)) { s.Acknowledged.Add(id); s.PendingCount = Math.Max(0, s.PendingCount - 1); } SaveState(s); }
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(StateFile)!);
+        var temp = StateFile + ".tmp";
+        File.WriteAllText(temp, JsonSerializer.Serialize(s));
+        File.Move(temp, StateFile, overwrite: true);
+    }
+    /// Διαβάζει ξανά πριν γράψει, ώστε ένας έλεγχος σε εξέλιξη να μη σβήνει επιβεβαιώσεις που έγιναν στο μεταξύ.
+    static void UpdateState(Action<State> change) { lock (StateLock) { var s = LoadState(); change(s); SaveState(s); } }
+    public static void Acknowledge(string id) => UpdateState(s =>
+    { if (!s.Acknowledged.Contains(id)) { s.Acknowledged.Add(id); s.PendingCount = Math.Max(0, s.PendingCount - 1); } });
+
+    static void Enqueue(State s, LawAlert a) { s.Queue.RemoveAll(x => x.Id == a.Id); s.Queue.Add(a); }
+    string ReviewBaseline => $"{W.ReviewedThroughFek}|{W.ReviewedThroughDate}|{W.DiavgeiaFromDate}";
+
+    /// Αν μια παλιά ειδοποίηση της ουράς εξακολουθεί να περιμένει έλεγχο με βάση τους τρέχοντες κανόνες.
+    bool StillOpen(LawAlert a, bool sameBaseline)
+    {
+        var parts = a.Id.Split(':');
+        switch (parts[0])
+        {
+            case "scan" or "eta":
+                var f = ParseFekLabel(a.Id.Substring(parts[0].Length + 1));
+                return f != null && (f.Value.Year > W.ScanYear || (f.Value.Year == W.ScanYear && f.Value.Number > W.ReviewedThroughFek));
+            case "amend" or "ettl" when parts.Length == 3:
+                var law = W.Laws.FirstOrDefault(l => l.Fek == parts[1]);
+                return law != null && !law.ReviewedAmendments.Contains(parts[2]);
+            case "etb" or "diavgeia": return sameBaseline;
+            default: return false;   // π.χ. «missing:» – προσωρινή κατάσταση πηγής
+        }
+    }
 
     // ---------- καθαρές συναρτήσεις (ελέγχονται με unit tests) ----------
     /// Σύνδεσμος PDF του Εθνικού Τυπογραφείου για ΦΕΚ της μορφής «Β 6492/2024» (Α=01, Β=02, Γ=03, Δ=04).
@@ -163,7 +198,7 @@ public class LawWatchService
     // ---------- έλεγχος ----------
     public async Task<LawWatchReport> CheckAsync(CancellationToken ct = default)
     {
-        var ack = LoadState().Acknowledged.ToHashSet(); var alerts = new List<LawAlert>(); string repo;
+        var alerts = new List<LawAlert>(); string repo;
 
         // 1) amended_by των παρακολουθούμενων νόμων
         foreach (var law in W.Laws)
@@ -226,7 +261,8 @@ public class LawWatchService
                         using var r = await http.GetAsync(FekUrl(label), ct);
                         if (r.IsSuccessStatusCode)
                         {
-                            var txt = PdfText(await r.Content.ReadAsByteArrayAsync(ct)); betaDone++;
+                            var data = await r.Content.ReadAsByteArrayAsync(ct); RecordSource(label, data);
+                            var txt = PdfText(data); betaDone++;
                             var subject = Regex.Match(txt, @"(?s)(?:Θέμα|ΘΕΜΑ|ΑΠΟΦΑΣΗ|Απόφαση)\s*[:\-]?\s*(.{20,300}?)(?:\r?\n\s*\r?\n|\. )");
                             var hitB = Snippet(txt, W.Keywords); var nl = Environment.NewLine + Environment.NewLine;
                             detail = (subject.Success ? "Θέμα: " + Regex.Replace(subject.Groups[1].Value, @"\s+", " ").Trim() + nl : "") + (hitB != null ? "Απόσπασμα: " + hitB + nl : "") + "Το κείμενο αποθηκεύτηκε στη βιβλιοθήκη εγγράφων (Νομικές πηγές) για χρήση εκτός σύνδεσης.";
@@ -257,6 +293,8 @@ public class LawWatchService
             }
         }
         // Συμπλήρωμα: ΦΕΚ Α΄ που ΛΕΙΠΟΥΝ από το αποθετήριο (κενά αρίθμησης ή καθυστέρηση) κατεβαίνουν από το ET.gr και διαβάζονται με PDFium
+        // Παλιότερες εκδόσεις σημείωναν τα PDF ως σαρωμένα χωρίς να κρατούν την ειδοποίηση: σάρωση ξανά μία φορά.
+        UpdateState(s => { if (s.ScanFormat < CurrentScanFormat) { s.ScannedPdf.Clear(); s.ScanFormat = CurrentScanFormat; } });
         var st0 = LoadState(); int pdfDone = 0; bool pdfCapped = false;
         async Task ScanGaps(int yr, int fromN, List<int>? known)
         {
@@ -270,19 +308,21 @@ public class LawWatchService
                 byte[]? bytes;
                 try { using var r = await http.GetAsync(FekUrl(label), ct); if (!r.IsSuccessStatusCode) return false; bytes = await r.Content.ReadAsByteArrayAsync(ct); }
                 catch (OperationCanceledException) { throw; }
-                catch (Exception ex) { etStatus += $" PDF {label}: {ex.Message}."; return true; }
-                pdfDone++;
+                catch (Exception ex) { etStatus += $" PDF {label}: {ex.Message}."; return false; }
+                pdfDone++; RecordSource(label, bytes);
                 string text; try { text = PdfText(bytes); } catch (Exception ex) { etStatus += $" PDF {label}: δεν διαβάστηκε ({ex.Message})."; return true; }
+                // Χωρίς κείμενο (π.χ. σαρωμένη εικόνα χωρίς OCR) δεν θεωρείται ελεγμένο – ξαναδοκιμάζεται.
+                if (string.IsNullOrWhiteSpace(text)) { etStatus += $" PDF {label}: χωρίς αναγνώσιμο κείμενο."; return true; }
                 st0.ScannedPdf.Add(label);
                 var al = ScanAlert(label, text, "ET.gr PDF (συμπλήρωμα legalize)", FekUrl(label), "");
-                if (al != null) alerts.Add(al);
+                if (al != null) { alerts.Add(al); UpdateState(s => Enqueue(s, al)); }
+                UpdateState(s => { if (!s.ScannedPdf.Contains(label)) s.ScannedPdf.Add(label); });
                 return true;
             }
             // κενά κάτω από το τελευταίο γνωστό (μόνο όταν η λίστα του αποθετηρίου είναι διαθέσιμη)
             if (known != null) for (int n = fromN + 1; n < maxKnown; n++) if (!have.Contains(n)) await One(n);
             // πέρα από το τελευταίο γνωστό: συνεχίζει μέχρι 3 συνεχόμενα ανύπαρκτα
             int miss = 0; for (int n = Math.Max(maxKnown, lastSeenOf(yr, fromN)) + 1; miss < 3 && n < maxKnown + 400; n++) { if (await One(n)) miss = 0; else miss++; }
-            SaveState(st0);
         }
         int lastSeenOf(int yr, int fromN) => yr == lastYear ? Math.Max(lastSeen, fromN) : fromN;
         for (int yr = W.ScanYear; yr <= DateTime.Now.Year; yr++)
@@ -337,8 +377,15 @@ public class LawWatchService
                 catch (Exception ex) { repo += $" (Διαύγεια {type}: {ex.Message})"; }
             }
 
-        var pending = alerts.Where(a => !ack.Contains(a.Id)).ToList();
-        var st = LoadState(); st.LastRun = DateTime.Now; st.PendingCount = pending.Count; SaveState(st);
+        var pending = new List<LawAlert>();
+        UpdateState(st =>
+        {
+            var ack = st.Acknowledged.ToHashSet(); var found = alerts.Select(a => a.Id).ToHashSet();
+            bool same = st.QueueBaseline == ReviewBaseline;
+            pending = alerts.Concat(st.Queue.Where(a => !found.Contains(a.Id) && StillOpen(a, same))).Where(a => !ack.Contains(a.Id)).ToList();
+            st.Queue = pending.Where(a => !a.Id.StartsWith("missing:")).ToList(); st.QueueBaseline = ReviewBaseline;
+            st.LastRun = DateTime.Now; st.PendingCount = pending.Count;
+        });
         return new LawWatchReport(pending, repo, DateTime.Now);
     }
 
@@ -369,6 +416,12 @@ public class LawWatchService
         return null;
     }
     /// Αποθήκευση του κειμένου σχετικού ΦΕΚ στη βιβλιοθήκη εγγράφων (offline). Ποτέ δεν εμποδίζει τον έλεγχο αν αποτύχει.
+    static void RecordSource(string label, byte[] data)
+    {
+        var rec = new PdfSource(label, FekUrl(label), Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(data)).ToLowerInvariant(), data.Length, DateTime.UtcNow);
+        UpdateState(s => { s.Sources.RemoveAll(x => x.Label == label && x.Sha256 == rec.Sha256); s.Sources.Add(rec); if (s.Sources.Count > 2000) s.Sources.RemoveAt(0); });
+    }
+
     static void SaveToLibrary(string title, string text, string source)
     { try { new DocLibrary().ImportText(title, text, source, "auto", "Αυτόματη λήψη από τον έλεγχο νόμων"); } catch { } }
 
