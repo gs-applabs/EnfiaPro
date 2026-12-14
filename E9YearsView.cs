@@ -49,7 +49,20 @@ public class E9YearsView : UserControl
         var right = new DockPanel();
         var banner = new Border { Padding = new Thickness(10), CornerRadius = new CornerRadius(8), Margin = new Thickness(0, 0, 0, 8), BorderThickness = new Thickness(1) };
         banner.SetResourceReference(Border.BackgroundProperty, "CardBrush"); banner.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
-        banner.Child = new TextBlock { TextWrapping = TextWrapping.Wrap, Text = "ℹ Οι εγγραφές εδώ είναι ΤΟΠΙΚΕΣ εικόνες που αποθηκεύονται μέσα στο αρχείο .enfia του πελάτη. Δεν συνδέονται με το myAADE και δεν αλλάζουν καμία δήλωση. Η εφαρμογή δεν ζητά ούτε αποθηκεύει κωδικούς myAADE." };
+        var notice = new DockPanel();
+        var house = new System.Windows.Shapes.Path
+        {
+            Data = System.Windows.Media.Geometry.Parse("M1,14 L15,2 L29,14 M5,11 V28 H25 V11 M12,28 V18 H18 V28"),
+            StrokeThickness = 2, StrokeLineJoin = System.Windows.Media.PenLineJoin.Round,
+            VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(4,0,16,0)
+        };
+        house.SetResourceReference(System.Windows.Shapes.Shape.StrokeProperty, "FgBrush");
+        notice.Children.Add(house);
+        var copy = new StackPanel();
+        copy.Children.Add(new TextBlock { Text = "Τοπικό αρχείο Ε9", FontWeight = FontWeights.SemiBold, FontSize = 16, Margin = new Thickness(0,0,0,4) });
+        copy.Children.Add(new TextBlock { TextWrapping = TextWrapping.Wrap, Text = "Οι εγγραφές εδώ είναι ΤΟΠΙΚΕΣ εικόνες που αποθηκεύονται μέσα στο αρχείο .enfia του πελάτη. Δεν συνδέονται με το myAADE και δεν αλλάζουν καμία δήλωση. Η εφαρμογή δεν ζητά ούτε αποθηκεύει κωδικούς myAADE." });
+        notice.Children.Add(copy);
+        banner.Child = notice;
         DockPanel.SetDock(banner, Dock.Top); right.Children.Add(banner);
         DockPanel.SetDock(info, Dock.Top); right.Children.Add(info);
         var acts = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) }; DockPanel.SetDock(acts, Dock.Top);
@@ -68,7 +81,10 @@ public class E9YearsView : UserControl
                   ("Ποσοστό %", "OwnershipPct"), ("Δικαίωμα", "RightCode"), ("Έτος κατ.", "BuildYear"), ("Κωδ. μεταβολής", "ChangeCode") })
             grid.Columns.Add(new DataGridTextColumn { Header = h, Binding = new System.Windows.Data.Binding(path), MinWidth = 70 });
         grid.FrozenColumnCount = 1;
-        grid.MinRowHeight = 32;
+        grid.MinRowHeight = 34;
+        grid.SetResourceReference(DataGrid.RowBackgroundProperty, "CardBrush");
+        grid.SetResourceReference(DataGrid.AlternatingRowBackgroundProperty, "BgBrush");
+        grid.SetResourceReference(DataGrid.HorizontalGridLinesBrushProperty, "LineBrush");
         grid.HeadersVisibility = DataGridHeadersVisibility.Column;
         grid.GridLinesVisibility = DataGridGridLinesVisibility.Horizontal;
         System.Windows.Automation.AutomationProperties.SetName(grid, "Ακίνητα επιλεγμένου έτους Ε9");
