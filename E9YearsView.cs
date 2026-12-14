@@ -67,6 +67,11 @@ public class E9YearsView : UserControl
         foreach (var (h, path) in new[] { ("ΑΤΑΚ", "Atak"), ("Είδος", "Kind"), ("Κατηγορία", "CategoryCode"), ("Νομός", "Unit"), ("Δήμος", "Municipality"), ("Οδός", "Street"), ("Εμβαδόν", "Area"), ("Βοηθ.", "AuxArea"),
                   ("Ποσοστό %", "OwnershipPct"), ("Δικαίωμα", "RightCode"), ("Έτος κατ.", "BuildYear"), ("Κωδ. μεταβολής", "ChangeCode") })
             grid.Columns.Add(new DataGridTextColumn { Header = h, Binding = new System.Windows.Data.Binding(path), MinWidth = 70 });
+        grid.FrozenColumnCount = 1;
+        grid.MinRowHeight = 32;
+        grid.HeadersVisibility = DataGridHeadersVisibility.Column;
+        grid.GridLinesVisibility = DataGridGridLinesVisibility.Horizontal;
+        System.Windows.Automation.AutomationProperties.SetName(grid, "Ακίνητα επιλεγμένου έτους Ε9");
         right.Children.Add(grid); root.Children.Add(right); Content = root;
         ShowSelected();
     }
