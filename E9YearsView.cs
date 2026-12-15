@@ -43,6 +43,8 @@ public class E9YearsView : UserControl
         this.years = years; this.getWork = getWork; this.setWork = setWork; this.getHeader = getHeader; this.owner = owner; this.afm = afm; this.dirty = dirty; this.status = status;
         var root = new Grid { Margin = new Thickness(0) }; root.ColumnDefinitions.Add(new ColumnDefinition());
 
+        System.Windows.Automation.AutomationProperties.SetName(list, "Επιλογή έτους δήλωσης Ε9");
+        list.MinHeight = 34;
         list.ItemsSource = years; list.SelectionChanged += (_, _) => ShowSelected();
 
         // δεξιά: πληροφορίες, ενέργειες, γραμμές
@@ -82,10 +84,16 @@ public class E9YearsView : UserControl
             grid.Columns.Add(new DataGridTextColumn { Header = h, Binding = new System.Windows.Data.Binding(path), MinWidth = 70 });
         grid.FrozenColumnCount = 1;
         grid.MinRowHeight = 34;
+        grid.EnableRowVirtualization = true;
+        grid.EnableColumnVirtualization = true;
+        grid.HorizontalScrollBarVisibility = ScrollBarVisibility.Auto;
+        grid.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
+        grid.UseLayoutRounding = true;
         grid.SetResourceReference(DataGrid.RowBackgroundProperty, "CardBrush");
         grid.SetResourceReference(DataGrid.AlternatingRowBackgroundProperty, "BgBrush");
         grid.SetResourceReference(DataGrid.HorizontalGridLinesBrushProperty, "LineBrush");
         grid.HeadersVisibility = DataGridHeadersVisibility.Column;
+        grid.AlternationCount = 2;
         grid.GridLinesVisibility = DataGridGridLinesVisibility.Horizontal;
         System.Windows.Automation.AutomationProperties.SetName(grid, "Ακίνητα επιλεγμένου έτους Ε9");
         right.Children.Add(grid); root.Children.Add(right); Content = root;
@@ -145,6 +153,8 @@ public class E9YearsView : UserControl
     private static void StyleComparison(TextBox report)
     {
         report.Padding = new Thickness(16, 12, 16, 12);
+        report.UseLayoutRounding = true;
+        System.Windows.Automation.AutomationProperties.SetName(report, "Αναφορά σύγκρισης Ε9");
         report.FontSize = 14;
         report.FontFamily = new System.Windows.Media.FontFamily("Consolas");
         report.IsInactiveSelectionHighlightEnabled = true;
