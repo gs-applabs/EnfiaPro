@@ -9,17 +9,15 @@
     <SolidColorBrush x:Key="LineBrush" Color="#D5DCE3"/><SolidColorBrush x:Key="HoverBrush" Color="#2A5170"/>
     <sys:Double xmlns:sys="clr-namespace:System;assembly=System.Runtime" x:Key="AppFontSize">13</sys:Double>
 
-    <Style TargetType="Button">
-      <Setter Property="Foreground" Value="White"/><Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
-      <Setter Property="Padding" Value="{DynamicResource ButtonPad}"/><Setter Property="Margin" Value="3"/><Setter Property="MinWidth" Value="80"/><Setter Property="Cursor" Value="Hand"/>
-      <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Button">
-        <Border x:Name="b" Background="{TemplateBinding Background}" CornerRadius="6" Padding="{TemplateBinding Padding}">
-          <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/></Border>
-        <ControlTemplate.Triggers>
-          <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="b" Property="Opacity" Value="0.85"/></Trigger>
-          <Trigger Property="IsEnabled" Value="False"><Setter TargetName="b" Property="Opacity" Value="0.4"/></Trigger>
-        </ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+    <Style TargetType="Button" BasedOn="{StaticResource OpsisWpfPrimaryButton}">
+      <Setter Property="Background" Value="{DynamicResource AccentBrush}"/>
+      <Setter Property="Foreground" Value="White"/>
+      <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+      <Setter Property="Padding" Value="{DynamicResource ButtonPad}"/>
+      <Setter Property="Margin" Value="3"/><Setter Property="MinWidth" Value="80"/>
+      <Setter Property="Cursor" Value="Hand"/>
     </Style>
+    <Style TargetType="ComboBox" BasedOn="{StaticResource OpsisWpfComboBox}"/>
     <Style TargetType="DataGridColumnHeader" BasedOn="{StaticResource {x:Type DataGridColumnHeader}}">
       <Setter Property="ContentTemplate"><Setter.Value><DataTemplate><TextBlock Text="{Binding}" TextWrapping="Wrap"/></DataTemplate></Setter.Value></Setter>
     </Style>
