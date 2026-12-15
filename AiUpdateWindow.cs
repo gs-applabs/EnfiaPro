@@ -35,16 +35,21 @@ public class AiUpdateWindow : Window
         head.Children.Add(T("Με Claude Code (Pro/Max): το κουμπί 🤖 τρέχει το EnfiaPro-AI-Update.bat (σύνδεση με το email σας και αυτόματη ανάλυση). Δωρεάν σχέδιο: «Αντιγραφή για claude.ai», επικολλήστε σε νέα συνομιλία και αντιγράψτε την απάντηση εδώ (βήμα 2).", muted: true));
         head.Children.Add(status);
         head.Children.Add(T("Βήμα 2 — Επικολλήστε την απάντηση του Claude (ή επιλέξτε το αρχείο rules.patch.json)", true));
-        DockPanel.SetDock(head, Dock.Top); root.Children.Add(head);
         var foot = new DockPanel { Margin = new Thickness(0, 10, 0, 0) };
         bApply.Padding = new Thickness(18, 8, 18, 8); bApply.FontWeight = FontWeights.SemiBold; bApply.Margin = new Thickness(8, 0, 0, 0); bApply.ToolTip = "Ενεργοποιείται μετά από «Έλεγχος αλλαγών» χωρίς σφάλματα";
         DockPanel.SetDock(bApply, Dock.Right); foot.Children.Add(bApply);
         var left = new WrapPanel { VerticalAlignment = VerticalAlignment.Center }; foreach (var b in new[] { bFile, bCheck, bMark, bRestore }) { b.Margin = new Thickness(0, 0, 8, 4); left.Children.Add(b); }
         left.Children.Add(hint); foot.Children.Add(left);
         DockPanel.SetDock(foot, Dock.Bottom); root.Children.Add(foot);                                  // πάντα ορατό, ό,τι μέγεθος κι αν έχει το παράθυρο
-        paste.Height = 110; DockPanel.SetDock(paste, Dock.Top); root.Children.Add(paste);
-        var rh = T("Βήμα 3 — Αλλαγές που προτείνονται (ελέγξτε πριν εφαρμόσετε)", true); DockPanel.SetDock(rh, Dock.Top); root.Children.Add(rh);
-        result.MinHeight = 120; root.Children.Add(result); Content = root; MinWidth = 760; MinHeight = 560;
+        paste.Height = 110;
+        var rh = T("Βήμα 3 — Αλλαγές που προτείνονται (ελέγξτε πριν εφαρμόσετε)", true); 
+        // Σε μικρό παράθυρο τα βήματα κυλούν, ώστε το πλαίσιο των αλλαγών να μη χάνεται· σε μεγάλο γεμίζει τον χώρο.
+        var body = new StackPanel { Margin = new Thickness(0, 0, 12, 0) }; foreach (var e in new UIElement[] { head, paste, rh, result }) body.Children.Add(e);
+        var scroller = new ScrollViewer { Content = body, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(0, 0, -12, 0) }; root.Children.Add(scroller);
+        void Fit() { if (scroller.ViewportHeight > 0) result.Height = Math.Max(160, scroller.ViewportHeight - (body.ActualHeight - result.ActualHeight)); }
+        scroller.ScrollChanged += (_, e) => { if (e.ViewportHeightChange != 0 || e.ExtentHeightChange != 0) Fit(); };
+        result.Height = 160;
+        Content = root; MinWidth = 760; MinHeight = 560;
 
         bPack.Click += async (_, _) => await MakePackage();
         bFolder.Click += (_, _) => OpenFolder();
