@@ -703,7 +703,7 @@ public class E9YearsTests
         var ch = E9Tools.Compare(prev, cur);
         Assert.Equal(3, ch.Count);
         Assert.Equal("1", ch.Single(c => c.Key == "ATAK:4").Code);
-        var changed = ch.Single(c => c.Key == "ATAK:2"); Assert.Equal("2", changed.Code); Assert.Contains(changed.Fields, f => f.StartsWith("Εμβαδόν: 80 → 90"));
+        var changed = ch.Single(c => c.Key == "ATAK:2"); Assert.Equal("2", changed.Code); Assert.Equal("(12) ΚΤΙΣΜΑ - ΕΠΙΦΑΝΕΙΑ (τ.μ.) ΚΥΡΙΟΙ ΧΩΡΟΙ: 80,00 → 90,00", Assert.Single(changed.Fields));
         Assert.Equal("3", ch.Single(c => c.Key == "ATAK:3").Code);
     }
 
