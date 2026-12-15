@@ -281,13 +281,13 @@
             </Grid.Resources>
             <Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions>
             <DockPanel Margin="0,0,6,0">
-              <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4"><TextBlock x:Name="TxtSourcesHead" Text="Κάλυψη νομοθεσίας και πηγές" FontWeight="SemiBold" Margin="2,0,10,0" VerticalAlignment="Center"/><TextBox x:Name="FilterSources" ToolTip="Φίλτρο (αγνοεί τόνους και κεφαλαία)" TextChanged="FilterRules_Changed"/></DockPanel>
+              <Border DockPanel.Dock="Top" Margin="0,0,0,8" Padding="12,9" Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="8"><StackPanel><TextBlock x:Name="TxtSourcesHead" Text="Κάλυψη νομοθεσίας και πηγές" FontWeight="SemiBold" FontSize="15" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level2" Margin="0,0,0,6"/><TextBox x:Name="FilterSources" AutomationProperties.Name="Φίλτρο: Κάλυψη νομοθεσίας και πηγές" ToolTip="Φίλτρο (αγνοεί τόνους και κεφαλαία)" TextChanged="FilterRules_Changed"/></StackPanel></Border>
               <Button DockPanel.Dock="Bottom" Content="📚 Νομικές πηγές εκτός σύνδεσης (ΦΕΚ, ΑΑΔΕ)…" Click="Sources_Click" Margin="0,6,0,0" HorizontalAlignment="Left"/>
-              <TextBlock DockPanel.Dock="Bottom" Margin="2,4,0,0" FontSize="11" Foreground="{DynamicResource MutedBrush}" Text="✔ επαληθευμένο · ◐ μερικώς ανεπαλήθευτο · ✗ δεν υποστηρίζεται (εμφανίζεται μήνυμα)"/>
+              <TextBlock DockPanel.Dock="Bottom" Margin="2,4,0,0" FontSize="11" Foreground="{DynamicResource MutedBrush}" TextWrapping="Wrap" Text="✔ επαληθευμένο · ◐ μερικώς ανεπαλήθευτο · ✗ δεν υποστηρίζεται (εμφανίζεται μήνυμα)"/>
               <ListBox x:Name="ListSources" ItemTemplate="{StaticResource CovRowTemplate}" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
             </DockPanel>
             <DockPanel Grid.Column="1" Margin="6,0,0,0">
-              <DockPanel DockPanel.Dock="Top" Margin="0,0,0,4"><TextBlock x:Name="TxtChangesHead" Text="Ιστορικό αλλαγών κανόνων" FontWeight="SemiBold" Margin="2,0,10,0" VerticalAlignment="Center"/><TextBox x:Name="FilterChanges" ToolTip="Φίλτρο (αγνοεί τόνους και κεφαλαία)" TextChanged="FilterRules_Changed"/></DockPanel>
+              <Border DockPanel.Dock="Top" Margin="0,0,0,8" Padding="12,9" Background="{DynamicResource CardBrush}" BorderBrush="{DynamicResource LineBrush}" BorderThickness="1" CornerRadius="8"><StackPanel><TextBlock x:Name="TxtChangesHead" Text="Ιστορικό αλλαγών κανόνων" FontWeight="SemiBold" FontSize="15" TextWrapping="Wrap" AutomationProperties.HeadingLevel="Level2" Margin="0,0,0,6"/><TextBox x:Name="FilterChanges" AutomationProperties.Name="Φίλτρο: Ιστορικό αλλαγών κανόνων" ToolTip="Φίλτρο (αγνοεί τόνους και κεφαλαία)" TextChanged="FilterRules_Changed"/></StackPanel></Border>
               <ListBox x:Name="ListChanges" ItemTemplate="{StaticResource ChangeRowTemplate}" HorizontalContentAlignment="Stretch" ScrollViewer.HorizontalScrollBarVisibility="Disabled"/>
             </DockPanel>
           </Grid>
@@ -301,7 +301,7 @@
             <Ellipse Stroke="{DynamicResource LineBrush}" StrokeThickness="2.5"/>
             <Path Stroke="{DynamicResource AccentBrush}" StrokeThickness="2.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round" Data="M 9,1.25 A 7.75,7.75 0 0 1 16.75,9"/>
           </Grid>
-          <TextBlock x:Name="Status" TextWrapping="Wrap" Text="Έτοιμο."/>
+          <TextBlock x:Name="Status" AutomationProperties.LiveSetting="Polite" TextWrapping="Wrap" Text="Έτοιμο."/>
         </DockPanel>
       </Border>
     </Grid>
