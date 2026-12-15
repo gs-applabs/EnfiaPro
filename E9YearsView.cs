@@ -114,6 +114,34 @@ public class E9YearsView : UserControl
         b.Click += h;
         return b;
     }
+    private static UIElement ReportViewer(TextBox report)
+    {
+        var tools = new WrapPanel { Margin = new Thickness(8, 0, 8, 4) };
+        var size = new Slider
+        {
+            Minimum = 12, Maximum = 26, Value = report.FontSize, Width = 132,
+            TickFrequency = 1, IsSnapToTickEnabled = true, SmallChange = 1, LargeChange = 2,
+            VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(8,0,8,0)
+        };
+        System.Windows.Automation.AutomationProperties.SetName(size, "Μέγεθος κειμένου αναφοράς");
+        var value = new TextBlock { Text = $"{size.Value:0}", MinWidth = 28, VerticalAlignment = VerticalAlignment.Center };
+        size.ValueChanged += (_, e) => { report.FontSize = e.NewValue; value.Text = $"{e.NewValue:0}"; };
+        var reset = new Button { Content = "Επαναφορά", Padding = new Thickness(8,4,8,4), MinHeight = 32 };
+        reset.Click += (_, _) => size.Value = 14;
+        var wrap = new CheckBox { Content = "Αναδίπλωση γραμμών", IsChecked = true, Margin = new Thickness(12,4,8,4), VerticalAlignment = VerticalAlignment.Center };
+        wrap.Checked += (_, _) => { report.HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled; report.TextWrapping = TextWrapping.Wrap; };
+        wrap.Unchecked += (_, _) => { report.TextWrapping = TextWrapping.NoWrap; report.HorizontalScrollBarVisibility = ScrollBarVisibility.Auto; };
+        tools.Children.Add(new TextBlock { Text = "Μέγεθος κειμένου", VerticalAlignment = VerticalAlignment.Center });
+        tools.Children.Add(size);
+        tools.Children.Add(value);
+        tools.Children.Add(reset);
+        tools.Children.Add(wrap);
+        var viewer = new DockPanel();
+        viewer.Children.Add(Docked(tools, Dock.Top));
+        viewer.Children.Add(report);
+        return viewer;
+    }
+
     private static void StyleComparison(TextBox report)
     {
         report.Padding = new Thickness(16, 12, 16, 12);
@@ -216,7 +244,7 @@ public class E9YearsView : UserControl
             catch (Exception ex) { Warn("Αδυναμία αποθήκευσης: " + ex.Message); }
         };
         var bar = new WrapPanel(); bar.Children.Add(target); bar.Children.Add(copy); bar.Children.Add(export);
-        var layout = new DockPanel(); DockPanel.SetDock(bar, Dock.Top); layout.Children.Add(bar); layout.Children.Add(output);
+        var layout = new DockPanel(); DockPanel.SetDock(bar, Dock.Top); layout.Children.Add(bar); layout.Children.Add(ReportViewer(output));
         win.Content = layout; Refresh(); win.ShowDialog();
     }
 
@@ -254,7 +282,7 @@ public class E9YearsView : UserControl
             status($"Η λίστα εργασίας περιέχει {ch.Count} προτεινόμενες μεταβολές προς έλεγχο."); win.Close();
         };
         var bar = new WrapPanel { Margin = new Thickness(8) }; bar.Children.Add(apply); bar.Children.Add(only); DockPanel.SetDock(bar, Dock.Bottom);
-        var dp = new DockPanel(); dp.Children.Add(bar); dp.Children.Add(txt); win.Content = dp; win.ShowDialog();
+        var dp = new DockPanel(); dp.Children.Add(bar); dp.Children.Add(ReportViewer(txt)); win.Content = dp; win.ShowDialog();
     }
 
     IEnumerable<PropertyItem> Chosen()
