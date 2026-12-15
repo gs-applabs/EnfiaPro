@@ -15,7 +15,8 @@ public class PropertyForm : UserControl
 
     public PropertyForm(IReadOnlyDictionary<string, Dictionary<string, string>> choices, EnfiaPro.Services.Rules? rules = null)
     {
-        Content = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = root };
+        UseLayoutRounding = true; SnapsToDevicePixels = true;
+        Content = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled, Content = root };
         root.Children.Add(new TextBlock { Text = "Στοιχεία ακινήτου", FontSize = 16, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 0, 0, 6) });
         Section("Γενικά", null);
         Text("Περιγραφή", nameof(PropertyItem.Description)); Combo("Είδος", nameof(PropertyItem.Kind), typeof(PropKind), choices["Kind"]);
@@ -68,18 +69,29 @@ public class PropertyForm : UserControl
     void Add(FrameworkElement el, PropKind[]? kinds) { root.Children.Add(el); if (kinds != null) kindSpecific.Add((el, kinds)); }
     void Section(string title, PropKind[]? kinds)
     {
-        var t = Ui.Muted(new TextBlock { Text = EnfiaPro.Services.E9Excel.Caps(title), FontSize = 11, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 12, 0, 2) });
-        Add(t, kinds);
+        var t = new TextBlock { Text = title, FontSize = 14, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap };
+        t.SetResourceReference(TextBlock.ForegroundProperty, "FgBrush");
+        System.Windows.Automation.AutomationProperties.SetHeadingLevel(t, System.Windows.Automation.AutomationHeadingLevel.Level2);
+        var section = new Border { Child = t, Margin = new Thickness(0, 14, 0, 6), Padding = new Thickness(10, 7, 10, 7),
+            BorderThickness = new Thickness(3, 0, 0, 0), CornerRadius = new CornerRadius(5) };
+        section.SetResourceReference(Border.BackgroundProperty, "CardBrush");
+        section.SetResourceReference(Border.BorderBrushProperty, "AccentBrush");
+        Add(section, kinds);
     }
     static Binding B(string prop) => new(prop) { Mode = BindingMode.TwoWay, UpdateSourceTrigger = UpdateSourceTrigger.LostFocus, ValidatesOnExceptions = false };
     StackPanel Row(string label, FrameworkElement input)
     {
-        var sp = new StackPanel { Margin = new Thickness(0, 2, 0, 2) };
-        sp.Children.Add(Ui.Muted(new TextBlock { Text = label, FontSize = 12, Margin = new Thickness(0, 0, 0, 1) })); sp.Children.Add(input); return sp;
+        var sp = new StackPanel { Margin = new Thickness(0, 3, 0, 5) };
+        var caption = Ui.Muted(new TextBlock { Text = label, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 3) });
+        System.Windows.Automation.AutomationProperties.SetLabeledBy(input, caption);
+        System.Windows.Automation.AutomationProperties.SetName(input, label);
+        input.MinHeight = 32;
+        if (input is ComboBox combo) combo.MaxDropDownHeight = 320;
+        sp.Children.Add(caption); sp.Children.Add(input); return sp;
     }
     void Text(string label, string prop, PropKind[]? kinds = null) { var tb = new TextBox(); tb.SetBinding(TextBox.TextProperty, B(prop)); Add(Row(label, tb), kinds); }
     void Num(string label, string prop, PropKind[]? kinds = null) { var tb = new TextBox(); tb.SetBinding(TextBox.TextProperty, B(prop)); Add(Row(label, tb), kinds); }
-    void Check(string label, string prop, PropKind[]? kinds = null) { var cb = new CheckBox { Content = new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap }, Margin = new Thickness(0, 3, 0, 3) }; cb.SetBinding(CheckBox.IsCheckedProperty, B(prop)); Add(cb, kinds); }
+    void Check(string label, string prop, PropKind[]? kinds = null) { var cb = new CheckBox { Content = new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap }, Margin = new Thickness(0, 3, 0, 3) }; System.Windows.Automation.AutomationProperties.SetName(cb, label); cb.SetBinding(CheckBox.IsCheckedProperty, B(prop)); Add(cb, kinds); }
     void StrCombo(string label, string prop, List<KeyValuePair<string, string>> items, PropKind[]? kinds = null)
     {
         var cb = new ComboBox { ItemsSource = items, SelectedValuePath = "Key", DisplayMemberPath = "Value" };
