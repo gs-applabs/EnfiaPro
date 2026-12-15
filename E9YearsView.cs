@@ -114,6 +114,17 @@ public class E9YearsView : UserControl
         b.Click += h;
         return b;
     }
+    private static void StyleComparison(TextBox report)
+    {
+        report.Padding = new Thickness(16, 12, 16, 12);
+        report.FontSize = 14;
+        report.FontFamily = new System.Windows.Media.FontFamily("Consolas");
+        report.IsInactiveSelectionHighlightEnabled = true;
+        report.SetResourceReference(Control.BackgroundProperty, "CardBrush");
+        report.SetResourceReference(Control.ForegroundProperty, "FgBrush");
+        report.SetResourceReference(Control.BorderBrushProperty, "LineBrush");
+    }
+
     E9Declaration? Sel => list.SelectedItem as E9Declaration;
     void Warn(string m) => Dlg.Show(m, "ΕΝΦΙΑ Pro", MessageBoxButton.OK, MessageBoxImage.Information);
 
@@ -185,6 +196,7 @@ public class E9YearsView : UserControl
         System.Windows.Automation.AutomationProperties.SetName(target, "Νεότερη δήλωση Ε9");
         var output = new TextBox { IsReadOnly = true, TextWrapping = TextWrapping.Wrap, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(8) };
         System.Windows.Automation.AutomationProperties.SetName(output, "Αναφορά σύγκρισης δύο ετών Ε9");
+        StyleComparison(output);
         var win = new Window { Title = $"Σύγκριση Ε9 — βάση {baseline.Year}", Width = 820, Height = 600, Owner = Window.GetWindow(this), WindowStartupLocation = WindowStartupLocation.CenterOwner };
         win.SetResourceReference(BackgroundProperty, "BgBrush"); win.SetResourceReference(ForegroundProperty, "FgBrush");
         var copy = new Button { Content = "Αντιγραφή αναφοράς", Margin = new Thickness(8) };
@@ -227,6 +239,8 @@ public class E9YearsView : UserControl
         sb.AppendLine().AppendLine("Κωδικός μεταβολής Ε9: 1 = νέο ακίνητο · 2 = μεταβολή στοιχείων · 3 = διαγραφή (στήλη 24 Πίνακα 1 / 22 Πίνακα 2).");
         var txt = new TextBox { Text = sb.ToString(), IsReadOnly = true, FontFamily = new System.Windows.Media.FontFamily("Consolas"), VerticalScrollBarVisibility = ScrollBarVisibility.Auto, TextWrapping = TextWrapping.Wrap };
         var apply = new Button { Content = "Ορισμός κωδικών μεταβολής στη λίστα εργασίας" }; var only = new Button { Content = "Λίστα εργασίας = μόνο οι μεταβολές" };
+        StyleComparison(txt);
+        System.Windows.Automation.AutomationProperties.SetName(txt, "Σύγκριση Ε9 με λίστα εργασίας");
         var win = new Window { Title = "Σύγκριση Ε9", Width = 760, Height = 560, Owner = Window.GetWindow(this), WindowStartupLocation = WindowStartupLocation.CenterOwner };
         win.SetResourceReference(BackgroundProperty, "BgBrush"); win.SetResourceReference(ForegroundProperty, "FgBrush");
         apply.Click += (_, _) =>
