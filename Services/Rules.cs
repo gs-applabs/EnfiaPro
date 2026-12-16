@@ -288,7 +288,7 @@ public static class RulesRepository
 
     static string VersionOf(string path)
     {
-        try { using var d = JsonDocument.Parse(File.ReadAllText(path)); return d.RootElement.GetProperty("version").GetString() ?? ""; } catch { return ""; }
+        try { return ReadActiveRules(path).Version; } catch { return ""; }
     }
 
     /// Ποιο αρχείο κανόνων ισχύει: του χρήστη (ενημέρωση/επεξεργασία) εκτός αν οι ενσωματωμένοι κανόνες της εγκατεστημένης έκδοσης είναι νεότεροι
@@ -297,11 +297,38 @@ public static class RulesRepository
     {
         var user = UserPath;
         if (!File.Exists(user)) return BundledFile;
-        if (File.Exists(BundledFile) && string.CompareOrdinal(VersionOf(BundledFile), VersionOf(user)) > 0) return BundledFile;
+        var userVersion = VersionOf(user);
+        if (string.IsNullOrEmpty(userVersion)) return BundledFile;
+        if (File.Exists(BundledFile) && string.CompareOrdinal(VersionOf(BundledFile), userVersion) > 0) return BundledFile;
         return user;
     }
 
-    public static Rules Load() => JsonSerializer.Deserialize<Rules>(File.ReadAllText(ActivePath()), Opt)!;
+    public static Rules Load() => ReadActiveRules(ActivePath());
+
+    private static Rules ReadActiveRules(string path)
+    {
+        using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
+        if (stream.Length is <= 0 or > MaxRulesBytes) throw new InvalidDataException("Invalid rules file size.");
+        var bytes = new byte[(int)stream.Length];
+        stream.ReadExactly(bytes);
+        if (stream.ReadByte() != -1) throw new InvalidDataException("Rules file changed.");
+        using var doc = JsonDocument.Parse(bytes.AsMemory(bytes.Length >= 3 && bytes[0] == 0xEF && bytes[1] == 0xBB && bytes[2] == 0xBF ? 3 : 0));
+        return ParseActiveRules(doc.RootElement);
+    }
+
+    private static Rules ParseActiveRules(JsonElement root)
+    {
+        RequireUniqueJsonFields(root);
+        if (root.ValueKind != JsonValueKind.Object ||
+            root.EnumerateObject().Any(p => p.Name.Equals("pendingReview", StringComparison.OrdinalIgnoreCase) ||
+                p.Name.Equals("draftNote", StringComparison.OrdinalIgnoreCase)))
+            throw new JsonException("Editorial drafts are not active tax rules.");
+        var parsed = root.Deserialize<Rules>(Opt);
+        if (parsed == null || string.IsNullOrWhiteSpace(parsed.Version) || parsed.Version.Length > 80 ||
+            parsed.Version.Contains("draft", StringComparison.OrdinalIgnoreCase))
+            throw new JsonException("Invalid or draft rule version.");
+        return parsed;
+    }
 
     /// manifest: {"version":"2026.2","url":"https://.../rules.json","sha256":"..."}
     /// Δεν υπάρχει επίσημο API ΑΑΔΕ για συντελεστές· το manifest το συντηρεί ο φορέας μετά από έλεγχο ΦΕΚ.
@@ -325,7 +352,7 @@ public static class RulesRepository
             var ver = m.GetProperty("version").GetString();
             var rulesUrl = m.GetProperty("url").GetString();
             var sha = m.GetProperty("sha256").GetString();
-            if (string.IsNullOrWhiteSpace(ver) || ver.Length > 80 || sha is null || sha.Length != 64 || !sha.All(Uri.IsHexDigit))
+            if (string.IsNullOrWhiteSpace(ver) || ver.Length > 80 || ver.Contains("draft", StringComparison.OrdinalIgnoreCase) || sha is null || sha.Length != 64 || !sha.All(Uri.IsHexDigit))
                 return "Μη έγκυρο manifest. Δεν έγινε ενημέρωση.";
             if (string.CompareOrdinal(ver, cur.Version) <= 0) return $"Η βάση είναι ενημερωμένη ({cur.Version}).";
             if (!IsHttpsUrl(rulesUrl)) return "Το αρχείο κανόνων του manifest πρέπει να είναι διεύθυνση https://. Δεν έγινε ενημέρωση.";
@@ -334,7 +361,7 @@ public static class RulesRepository
                 return "Αποτυχία ελέγχου SHA256. Δεν έγινε ενημέρωση.";
             using var rulesDoc = JsonDocument.Parse(bytes);
             RequireUniqueJsonFields(rulesDoc.RootElement);
-            var parsed = rulesDoc.RootElement.Deserialize<Rules>(Opt);
+            var parsed = ParseActiveRules(rulesDoc.RootElement);
             if (parsed == null || !string.Equals(parsed.Version, ver, StringComparison.Ordinal))
                 return "Το αρχείο κανόνων δεν ταιριάζει με το manifest (έκδοση). Δεν έγινε ενημέρωση.";
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
