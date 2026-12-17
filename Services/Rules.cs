@@ -364,6 +364,7 @@ public static class RulesRepository
             var parsed = ParseActiveRules(rulesDoc.RootElement);
             if (parsed == null || !string.Equals(parsed.Version, ver, StringComparison.Ordinal))
                 return "Το αρχείο κανόνων δεν ταιριάζει με το manifest (έκδοση). Δεν έγινε ενημέρωση.";
+            destination = Path.GetFullPath(destination);
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
             // Serialize commits by cooperating instances. Recheck disk after download
             // so an older concurrent request cannot replace a newer accepted version.
