@@ -143,7 +143,15 @@ public static class E9Tools
     {
         var spec = fields ? E9Excel.Table2 : E9Excel.Table1; var sb = new StringBuilder();
         sb.AppendLine(string.Join("\t", spec.Select(c => "(" + c.No + ")")));
-        foreach (var p in props.Where(x => (x.Kind == PropKind.Field) == fields)) sb.AppendLine(string.Join("\t", fields ? E9Excel.Row2(p) : E9Excel.Row1(p)));
+        foreach (var p in props.Where(x => (x.Kind == PropKind.Field) == fields))
+        {
+            // Clipboard TSV does not have a reliable quoting convention across
+            // spreadsheet applications. Flatten embedded delimiters in this
+            // projection only, and prevent text cells from becoming formulas.
+            var cells = fields ? E9Excel.Row2(p) : E9Excel.Row1(p);
+            sb.AppendLine(string.Join("\t", cells.Select(v =>
+                E9Draft.NeutralizeSpreadsheetText(v.Replace('\t',' ').Replace('\r',' ').Replace('\n',' ')))));
+        }
         return sb.ToString();
     }
 }
