@@ -147,3 +147,5 @@
 - 18/12/2026 · R4.1 ULTRA GIGA ENFIA: updater validates direct manifest inputs and isolates concurrent download attempts; numeric rule-version ordering; ZIP restore stages payloads and originals and rolls back applied files on failure, preserving recovery staging if rollback fails. No tax coefficients changed or distribution enabled; CI pending.
 
 - 18/12/2026 · R4.1 B3/B5: shared current and archived E9 export disclosure for unsupported or unknown form years, validates year, and derives historical header only from stored declaration. Historical layout remains unverified until official specimens are obtained; no new tax rules.
+
+- 18/12/2026 · R4.1 ULTRA GIGA: AI rule installation uses shared update lease, rejects stale reviewed input for active installs and writes backup and rules atomically. Windows lock failure test accepts both documented filesystem exception families while checking restored content. No rule coefficient changes.

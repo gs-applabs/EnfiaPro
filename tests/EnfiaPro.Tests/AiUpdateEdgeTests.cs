@@ -386,4 +386,27 @@ public class AiUpdateEdgeTests
         }
         finally { AiUpdate.BackupFolderOverride = pb; try { Directory.Delete(tmp, true); } catch { } }
     }
+    [Fact]
+    public void StaleReviewCannotReplaceActiveRules()
+    {
+        var tmp = Path.Combine(Path.GetTempPath(), "EnfiaAiStale-" + Guid.NewGuid().ToString("N"));
+        Directory.CreateDirectory(tmp);
+        var previousBackup = AiUpdate.BackupFolderOverride;
+        var previousRules = RulesRepository.UserFileOverride;
+        try
+        {
+            AiUpdate.BackupFolderOverride = Path.Combine(tmp, "bak");
+            RulesRepository.UserFileOverride = Path.Combine(tmp, "rules.json");
+            var current = AiUpdate.CurrentRulesJson();
+            Assert.Throws<InvalidOperationException>(() => AiUpdate.Install(current, current + " "));
+            Assert.False(File.Exists(RulesRepository.UserFileOverride));
+            Assert.Empty(Directory.GetFiles(AiUpdate.BackupFolderOverride));
+        }
+        finally
+        {
+            AiUpdate.BackupFolderOverride = previousBackup;
+            RulesRepository.UserFileOverride = previousRules;
+            Directory.Delete(tmp, true);
+        }
+    }
 }

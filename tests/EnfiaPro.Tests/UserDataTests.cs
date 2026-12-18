@@ -115,7 +115,8 @@ public class UserDataTests
             }
             using (var locked = new FileStream(second, FileMode.Open, FileAccess.Read, FileShare.Read))
             {
-                Assert.ThrowsAny<IOException>(() => UserData.Import(zip, true));
+                var error = Record.Exception(() => UserData.Import(zip, true));
+                Assert.True(error is IOException or UnauthorizedAccessException, error?.ToString());
                 Assert.Equal("old-first", File.ReadAllText(first));
             }
             Assert.Equal("old-second", File.ReadAllText(second));

@@ -401,11 +401,22 @@ public static class AiUpdate
     /// Γράφει τους νέους κανόνες ως αρχείο χρήστη μετά από αντίγραφο ασφαλείας. Επιστρέφει (διαδρομή αντιγράφου, διαδρομή νέου αρχείου).
     public static (string Backup, string Target) Install(string newJson, string currentJson, string? target = null)
     {
-        target ??= RulesRepository.UserFileOverride ?? RulesRepository.UserFile;
-        JsonNode.Parse(newJson); Directory.CreateDirectory(BackupFolder); Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-        string bak = Path.Combine(BackupFolder, $"rules_{DateTime.Now:yyyyMMdd_HHmmss_fff}.json");
-        File.WriteAllText(bak, currentJson, new UTF8Encoding(true));
-        File.WriteAllText(target, newJson, new UTF8Encoding(true));
+        bool activeInstall = target is null;
+        target = Path.GetFullPath(target ?? RulesRepository.UserFileOverride ?? RulesRepository.UserFile);
+        var candidate = JsonNode.Parse(newJson) ?? throw new InvalidDataException("Κενή βάση κανόνων.");
+        if (activeInstall)
+        {
+            var errors = Validate(candidate);
+            if (errors.Count != 0) throw new InvalidDataException(string.Join(Environment.NewLine, errors));
+        }
+        Directory.CreateDirectory(BackupFolder); Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        // Share the online updater's lease. An old review must not replace a newer rules file.
+        using var lease = new FileStream(target + ".update.lock", FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+        if (activeInstall && !string.Equals(CurrentRulesJson(), currentJson, StringComparison.Ordinal))
+            throw new InvalidOperationException("Οι ενεργοί κανόνες άλλαξαν μετά τον έλεγχο. Ελέγξτε ξανά τις αλλαγές.");
+        string bak = Path.Combine(BackupFolder, $"rules_{DateTime.Now:yyyyMMdd_HHmmss_fff}_{Guid.NewGuid():N}.json");
+        AtomicLocalFile.WriteText(bak, currentJson);
+        AtomicLocalFile.WriteText(target, newJson);
         Prune(BackupFolder, "rules_*.json", 30, dirs: false);
         return (bak, target);
     }
