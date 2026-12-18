@@ -40,6 +40,7 @@ public partial class MainWindow
         var c = AppSettings.Load(); c.Theme = parts[1]; ThemeService.Apply(c);
         FrameworkElement target = this;
         if (parts[0] == "sources") { var w = new SourcesWindow(rules, "N1591-1986-art14.md") { Owner = this, Width = 1280, Height = 780 }; w.Show(); w.DevShowPdf(); w.UpdateLayout(); target = w; }
+        else if (parts[0] == "source-ref") { var w = new SourcesWindow(rules, "E9-POL-1061-2012-reference.md") { Owner = this, Width = 1280, Height = 780 }; w.Show(); w.UpdateLayout(); target = w; }
         else if (parts[0] == "ai") { var w = new AiUpdateWindow { Owner = this, Width = 980, Height = 820 }; w.Show(); w.UpdateLayout(); target = w; }
         else Navigate(parts[0]);
         target.UpdateLayout();

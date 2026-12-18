@@ -1,0 +1,61 @@
+name: R4.1 visual evidence
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/visual-evidence.yml'
+      - 'MainWindow.Shell.cs'
+permissions:
+  contents: read
+jobs:
+  capture:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        theme: [Light, Dark, Sepia, Midnight, Forest]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+      - name: Publish exact source using the canonical WPF pin
+        shell: pwsh
+        run: |
+          dotnet publish EnfiaPro.csproj -c Release -o "$env:RUNNER_TEMP/enfia-visual"
+          if ($LASTEXITCODE -ne 0) { throw 'Publish failed' }
+      - name: Capture actual WPF views
+        shell: pwsh
+        env:
+          THEME: ${{ matrix.theme }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $out = Join-Path $env:RUNNER_TEMP 'visual-evidence'
+          New-Item -ItemType Directory -Force $out | Out-Null
+          $exe = Join-Path $env:RUNNER_TEMP 'enfia-visual/EnfiaPro.exe'
+          Add-Type -AssemblyName System.Drawing
+          $results = @()
+          foreach ($page in @('dash','props','e9y','enfia','inh','don','tx','rules','sources','source-ref','ai')) {
+            $file = Join-Path $out "$env:THEME-$page.png"
+            $env:ENFIA_SHOT = "$page|$env:THEME|$file"
+            $p = Start-Process -FilePath $exe -PassThru
+            if (!$p.WaitForExit(45000)) { Stop-Process -Id $p.Id -Force; throw "Timeout: $page" }
+            if ($p.ExitCode -ne 0 -or !(Test-Path -LiteralPath $file)) { throw "Missing screenshot: $page" }
+            $image = [Drawing.Image]::FromFile($file)
+            try {
+              if ($image.Width -lt 800 -or $image.Height -lt 600) { throw "Unexpected screenshot dimensions: $page" }
+              $results += [pscustomobject]@{source=$env:GITHUB_SHA; theme=$env:THEME; page=$page; width=$image.Width; height=$image.Height; sha256=(Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash}
+            } finally { $image.Dispose() }
+          }
+          Remove-Item Env:ENFIA_SHOT -ErrorAction SilentlyContinue
+          ConvertTo-Json -InputObject @($results) -Depth 4 | Set-Content -LiteralPath (Join-Path $out 'manifest.json') -Encoding utf8
+          if ($results.Count -ne 11) { throw 'Incomplete visual matrix' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: visual-evidence-${{ matrix.theme }}
+          path: ${{ runner.temp }}/visual-evidence/
+          if-no-files-found: warn
+          retention-days: 7

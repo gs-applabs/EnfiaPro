@@ -1,5 +1,5 @@
 # Windows CI only. Installs two exact source builds in an isolated directory and
-# verifies a same-version replacement and explicit reinstall of the prior package.
+# verifies a version-changing upgrade and explicit reinstall of the prior package.
 # This is NOT a test of automatic rollback after a failing installer.
 [CmdletBinding()]
 param(
@@ -7,7 +7,9 @@ param(
     [Parameter(Mandatory)][string]$CandidateSetup,
     [Parameter(Mandatory)][string]$BaselinePayload,
     [Parameter(Mandatory)][string]$CandidatePayload,
-    [Parameter(Mandatory)][string]$EvidenceDirectory
+    [Parameter(Mandatory)][string]$EvidenceDirectory,
+    [Parameter(Mandatory)][version]$BaselineVersion,
+    [Parameter(Mandatory)][version]$CandidateVersion
 )
 $ErrorActionPreference = 'Stop'
 if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_OS -ne 'Windows') {
@@ -23,6 +25,7 @@ $sentinel = Join-Path $profile ("ci-preserve-" + [guid]::NewGuid().ToString('N')
 $sentinelValue = [guid]::NewGuid().ToString('N')
 [IO.File]::WriteAllText($sentinel,$sentinelValue)
 $results = [System.Collections.Generic.List[object]]::new()
+$uninstallKey = 'HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\{B6E2C1D4-5A7F-4C3E-9D21-7E4A8F0C1B35}_is1'
 
 function Assert-SetupHash([string]$Path) {
     $expected = ((Get-Content -LiteralPath "$Path.sha256" -Raw).Trim() -split '\s+')[0]
@@ -31,8 +34,9 @@ function Assert-SetupHash([string]$Path) {
     }
 }
 
-function Assert-Payload([string]$Expected) {
-    $names = @('EnfiaPro.exe','EnfiaPro.dll','EnfiaPro.runtimeconfig.json','Opsis.UI.Wpf.dll')
+function Assert-Payload([string]$Expected,[version]$Version) {
+    $names = @(Get-ChildItem -LiteralPath $Expected -Recurse -File | ForEach-Object { [IO.Path]::GetRelativePath($Expected,$_.FullName) })
+    if ($names.Count -lt 4) { throw 'Incomplete expected payload.' }
     foreach ($name in $names) {
         $source = Join-Path $Expected $name
         $actual = Join-Path $install $name
@@ -41,12 +45,16 @@ function Assert-Payload([string]$Expected) {
             throw "Installed payload mismatch: $name"
         }
     }
+    $actualVersion = [Reflection.AssemblyName]::GetAssemblyName((Join-Path $install 'EnfiaPro.dll')).Version
+    if ($actualVersion.ToString(3) -ne $Version.ToString(3)) { throw "Installed assembly version mismatch: $actualVersion / $Version" }
+    $registered = Get-ItemProperty -LiteralPath $uninstallKey -ErrorAction Stop
+    if ([version]$registered.DisplayVersion -ne $Version) { throw "Registered version mismatch: $($registered.DisplayVersion) / $Version" }
     if (!(Test-Path -LiteralPath $sentinel -PathType Leaf) -or [IO.File]::ReadAllText($sentinel) -ne $sentinelValue) {
         throw 'User data sentinel changed during installation.'
     }
 }
 
-function Install-Package([string]$Setup,[string]$Payload,[string]$Phase) {
+function Install-Package([string]$Setup,[string]$Payload,[string]$Phase,[version]$Version) {
     $log = Join-Path $EvidenceDirectory "$Phase.log"
     $arguments = @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',"/DIR=""$install""","/LOG=""$log""")
     $process = Start-Process -FilePath $Setup -ArgumentList $arguments -PassThru
@@ -55,19 +63,20 @@ function Install-Package([string]$Setup,[string]$Payload,[string]$Phase) {
         throw "Installer timed out: $Phase"
     }
     if ($process.ExitCode -ne 0) { throw "Installer $Phase exited $($process.ExitCode)" }
-    Assert-Payload $Payload
-    $results.Add([pscustomobject]@{ phase=$Phase; exitCode=$process.ExitCode; setupSha256=(Get-FileHash -LiteralPath $Setup -Algorithm SHA256).Hash; installedDllSha256=(Get-FileHash -LiteralPath (Join-Path $install 'EnfiaPro.dll') -Algorithm SHA256).Hash; userDataPreserved=$true })
+    Assert-Payload $Payload $Version
+    $results.Add([pscustomobject]@{ phase=$Phase; version=$Version.ToString(); exitCode=$process.ExitCode; setupSha256=(Get-FileHash -LiteralPath $Setup -Algorithm SHA256).Hash; installedDllSha256=(Get-FileHash -LiteralPath (Join-Path $install 'EnfiaPro.dll') -Algorithm SHA256).Hash; userDataPreserved=$true })
 }
 try {
+    if ($BaselineVersion -ge $CandidateVersion) { throw 'Acceptance requires a strictly older baseline version.' }
     Assert-SetupHash $BaselineSetup
     Assert-SetupHash $CandidateSetup
     $oldHash = (Get-FileHash -LiteralPath (Join-Path $BaselinePayload 'EnfiaPro.dll') -Algorithm SHA256).Hash
     $newHash = (Get-FileHash -LiteralPath (Join-Path $CandidatePayload 'EnfiaPro.dll') -Algorithm SHA256).Hash
     if ($oldHash -eq $newHash) { throw 'Baseline and candidate binaries are identical; no replacement can be certified.' }
-    Install-Package $BaselineSetup $BaselinePayload '01-baseline'
-    Install-Package $CandidateSetup $CandidatePayload '02-candidate'
-    Install-Package $BaselineSetup $BaselinePayload '03-explicit-reinstall'
-    Write-Host 'PASS: baseline, candidate replacement, explicit prior-package reinstall; user sentinel preserved.'
+    Install-Package $BaselineSetup $BaselinePayload '01-baseline' $BaselineVersion
+    Install-Package $CandidateSetup $CandidatePayload '02-version-upgrade' $CandidateVersion
+    Install-Package $BaselineSetup $BaselinePayload '03-explicit-reinstall' $BaselineVersion
+    Write-Host 'PASS: version-changing upgrade and explicit prior-package reinstall; full expected payload, registry version and user sentinel verified.'
 } finally {
     ConvertTo-Json -InputObject @($results.ToArray()) -Depth 4 | Set-Content -LiteralPath (Join-Path $EvidenceDirectory 'acceptance.json') -Encoding utf8
     $uninstaller = Get-ChildItem -LiteralPath $install -Filter 'unins*.exe' -ErrorAction SilentlyContinue | Select-Object -First 1

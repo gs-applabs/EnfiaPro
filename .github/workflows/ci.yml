@@ -56,7 +56,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-      - name: Build pinned baseline and test installed replacement and explicit prior-package reinstall
+      - name: Build older-version test baseline and test upgrade and explicit prior-package reinstall
         shell: pwsh
         timeout-minutes: 25
         run: |
@@ -67,11 +67,21 @@ jobs:
           git worktree add --detach $old $base
           if ($LASTEXITCODE -ne 0) { throw 'Cannot create baseline worktree' }
           if ((git -C $old rev-parse HEAD).Trim() -ne $base) { throw 'Baseline ref mismatch' }
+          # The historical source has the same product version as the candidate.
+          # Rebuild it with a lower test-only version in the detached worktree.
+          # Never publish this synthetic baseline or modify the candidate source.
+          $project = Join-Path $old 'EnfiaPro.csproj'
+          $xml = [xml](Get-Content -LiteralPath $project -Raw)
+          $node = $xml.SelectSingleNode('/Project/PropertyGroup/Version')
+          if ($node.InnerText -ne '3.1.0') { throw 'Unexpected pinned baseline version' }
+          $node.InnerText = '3.0.99'
+          $xml.Save($project)
+          $candidateVersion = ([xml](Get-Content EnfiaPro.csproj -Raw)).SelectSingleNode('/Project/PropertyGroup/Version').InnerText
           & "$old/installer/build.ps1"
           $baseline = @(Get-ChildItem "$old/release" -Recurse -Filter 'EnfiaPro-Setup-*.exe')
           $candidate = @(Get-ChildItem release -Recurse -Filter 'EnfiaPro-Setup-*.exe')
           if ($baseline.Count -ne 1 -or $candidate.Count -ne 1) { throw 'Expected one installer per source build' }
-          ./installer/test-upgrade.ps1 -BaselineSetup $baseline[0].FullName -CandidateSetup $candidate[0].FullName -BaselinePayload "$old/publish" -CandidatePayload "$pwd/publish" -EvidenceDirectory "$env:RUNNER_TEMP/enfia-installer-acceptance"
+          ./installer/test-upgrade.ps1 -BaselineSetup $baseline[0].FullName -CandidateSetup $candidate[0].FullName -BaselinePayload "$old/publish" -CandidatePayload "$pwd/publish" -EvidenceDirectory "$env:RUNNER_TEMP/enfia-installer-acceptance" -BaselineVersion 3.0.99 -CandidateVersion $candidateVersion
       - uses: actions/upload-artifact@v4
         if: always()
         with:
