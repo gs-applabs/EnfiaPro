@@ -55,3 +55,27 @@ jobs:
             release/*-assets/*.sha256
           if-no-files-found: error
           retention-days: 7
+
+      - name: Build pinned baseline and test installed replacement and explicit prior-package reinstall
+        shell: pwsh
+        timeout-minutes: 25
+        run: |
+          $base = '3b336508e7910e4ebf7a33299d5b1eda462e0198'
+          $old = Join-Path $env:RUNNER_TEMP 'enfia-baseline'
+          git fetch --no-tags --depth=1 origin $base
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot fetch pinned baseline' }
+          git worktree add --detach $old $base
+          if ($LASTEXITCODE -ne 0) { throw 'Cannot create baseline worktree' }
+          if ((git -C $old rev-parse HEAD).Trim() -ne $base) { throw 'Baseline ref mismatch' }
+          & "$old/installer/build.ps1"
+          $baseline = @(Get-ChildItem "$old/release" -Recurse -Filter 'EnfiaPro-Setup-*.exe')
+          $candidate = @(Get-ChildItem release -Recurse -Filter 'EnfiaPro-Setup-*.exe')
+          if ($baseline.Count -ne 1 -or $candidate.Count -ne 1) { throw 'Expected one installer per source build' }
+          ./installer/test-upgrade.ps1 -BaselineSetup $baseline[0].FullName -CandidateSetup $candidate[0].FullName -BaselinePayload "$old/publish" -CandidatePayload "$pwd/publish" -EvidenceDirectory "$env:RUNNER_TEMP/enfia-installer-acceptance"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: enfia-installer-acceptance
+          path: ${{ runner.temp }}/enfia-installer-acceptance/
+          if-no-files-found: warn
+          retention-days: 7
