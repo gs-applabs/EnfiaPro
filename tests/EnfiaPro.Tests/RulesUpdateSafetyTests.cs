@@ -136,4 +136,13 @@ public class RulesUpdateSafetyTests
         using var http = new HttpClient(new ReplyHandler(_ => throw new InvalidOperationException("Unexpected network request")));
         await Assert.ThrowsAsync<IOException>(() => RulesRepository.ReadLimitedAsync(http, url, limit, CancellationToken.None));
     }
+    [Theory]
+    [InlineData("2026.100", "2026.99", 1)]
+    [InlineData("2026.64.u10", "2026.64.u9", 1)]
+    [InlineData("2026.64", "2026.64.u1", -1)]
+    [InlineData("2026.65", "2026.64.u100", 1)]
+    [InlineData("2027.1", "2026.999", 1)]
+    [InlineData("2026.64", "2026.64", 0)]
+    public void RulesVersionOrderingIsNumeric(string left, string right, int expected) =>
+        Assert.Equal(expected, Math.Sign(RulesRepository.CompareRuleVersions(left, right)));
 }

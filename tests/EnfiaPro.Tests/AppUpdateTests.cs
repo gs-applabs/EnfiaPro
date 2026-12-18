@@ -257,4 +257,29 @@ public class AppUpdateTests : IDisposable
     {
         var s = new AppSettings(); Assert.Equal("", s.AppUpdateSource); Assert.False(s.AppUpdateAuto);
     }
+    [Fact]
+    public void CustomManifestRejectsAmbiguousFieldsAndCredentials()
+    {
+        Assert.Throws<UpdateException>(() => AppUpdateService.ParseManifest("{\"version\":\"3.0.1\",\"Version\":\"3.0.2\",\"url\":\"https://example.com/x.exe\"}", "https://example.com/m.json", AppUpdateService.SourceKind.Remote));
+        Assert.Throws<UpdateException>(() => AppUpdateService.Classify("https://user:password@example.com/m.json", out _));
+        Assert.Null(AppUpdateService.ParseVersion("٣.٠.١"));
+    }
+
+    [Fact]
+    public async Task InstallerRejectsUnsafeVersionAndInvalidHashBeforeIo()
+    {
+        await Assert.ThrowsAsync<UpdateException>(() => AppUpdateService.DownloadAndVerifyAsync(new("../escape", "https://example.com/x.exe", Sha(payload), "")));
+        await Assert.ThrowsAsync<UpdateException>(() => AppUpdateService.DownloadAndVerifyAsync(new("3.0.1", "https://example.com/x.exe", "invalid", "")));
+        Assert.False(Directory.Exists(AppUpdateService.UpdateDir));
+    }
+
+    [Fact]
+    public async Task FailedConcurrentDownloadDoesNotDeleteVerifiedInstaller()
+    {
+        var path = Path.Combine(dir, "source.exe"); File.WriteAllBytes(path, payload);
+        using var first = await AppUpdateService.DownloadAndVerifyAsync(new("3.0.1", path, Sha(payload), ""));
+        await Assert.ThrowsAsync<HashMismatchException>(() => AppUpdateService.DownloadAndVerifyAsync(new("3.0.1", path, Sha(B("different")), "")));
+        Assert.True(File.Exists(first.Path));
+        Assert.Equal(payload, File.ReadAllBytes(first.Path));
+    }
 }

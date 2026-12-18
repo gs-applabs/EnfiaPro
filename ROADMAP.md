@@ -143,3 +143,5 @@
 - 18/12/2026 · R4.1 C5: reset customer household/E9 metadata and stale output on new/open; validate malformed project structure before UI changes; unique temporary and flushed atomic project/settings/autosave writes; metadata-only recovery; tests pending.
 
 - 18/12/2026 · R4.1 C5: atomic ZIP export without silent omission, preflight all restore paths (including case-insensitive collisions, traversal and reparse points), per-file atomic restore. Existing overwrite confirmation retained. Three regression tests; whole-archive rollback is not claimed.
+
+- 18/12/2026 · R4.1 ULTRA GIGA ENFIA: updater validates direct manifest inputs and isolates concurrent download attempts; numeric rule-version ordering; ZIP restore stages payloads and originals and rolls back applied files on failure, preserving recovery staging if rollback fails. No tax coefficients changed or distribution enabled; CI pending.

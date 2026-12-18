@@ -57,7 +57,7 @@ public static class AppUpdateService
     // ---------------- πηγή ----------------
     public enum SourceKind { None, Remote, Local }
     static bool IsLoopback(Uri u) => u.IsLoopback;
-    static bool IsAllowedRemote(Uri u) => u.Scheme == Uri.UriSchemeHttps || (u.Scheme == Uri.UriSchemeHttp && IsLoopback(u));
+    static bool IsAllowedRemote(Uri u) => string.IsNullOrEmpty(u.UserInfo) && (u.Scheme == Uri.UriSchemeHttps || (u.Scheme == Uri.UriSchemeHttp && IsLoopback(u)));
 
     /// Ταξινομεί την ρύθμιση: https:// (ή http://127.0.0.1 για δοκιμές) = Remote· file://, UNC ή τοπική διαδρομή = Local· αλλιώς άκυρο (εξαίρεση).
     public static SourceKind Classify(string? source, out string normalized)
@@ -75,7 +75,7 @@ public static class AppUpdateService
     }
 
     // ---------------- manifest ----------------
-    static readonly Regex VerRe = new(@"^v?(\d{1,4})\.(\d{1,4})\.(\d{1,4})$", RegexOptions.Compiled);
+    static readonly Regex VerRe = new(@"\Av?([0-9]{1,4})\.([0-9]{1,4})\.([0-9]{1,4})\z", RegexOptions.Compiled);
     static readonly Regex HexRe = new(@"^[0-9a-fA-F]{64}$", RegexOptions.Compiled);
 
     public static Version? ParseVersion(string? s)
@@ -88,6 +88,7 @@ public static class AppUpdateService
         try { using var d = JsonDocument.Parse(json); root = d.RootElement.Clone(); }
         catch (JsonException ex) { throw new UpdateException("Το manifest ενημερώσεων δεν είναι έγκυρο JSON.", ex); }
         if (root.ValueKind != JsonValueKind.Object) throw new UpdateException("Το manifest ενημερώσεων δεν είναι αντικείμενο JSON.");
+        RejectDuplicateProperties(root);
         string Get(string k) => root.TryGetProperty(k, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString() ?? "" : "";
         var ver = Get("version"); var pv = ParseVersion(ver);
         if (pv == null) throw new UpdateException("Το manifest δεν έχει έγκυρο πεδίο version (π.χ. \"3.0.1\").");
@@ -248,7 +249,11 @@ public static class AppUpdateService
 
     public static async Task<string> ExpectedHashAsync(UpdateManifest m, bool remote, CancellationToken ct)
     {
-        if (m.Sha256 != "") return m.Sha256;
+        if (!string.IsNullOrEmpty(m.Sha256))
+        {
+            if (!Regex.IsMatch(m.Sha256, @"\A[0-9a-fA-F]{64}\z")) throw new UpdateException("Μη έγκυρο SHA-256.");
+            return m.Sha256.ToLowerInvariant();
+        }
         string? h = null;
         try { h = ParseSha256File(await FetchSmallAsync(m.Url + ".sha256", remote, 4096, ct)); } catch (UpdateException) { } catch (HttpRequestException) { } catch (IOException) { }
         return h ?? throw new UpdateException("Δεν υπάρχει δημοσιευμένο SHA-256 (ούτε στο manifest ούτε αρχείο .sha256)· η ενημέρωση δεν μπορεί να επαληθευτεί και ΔΕΝ γίνεται.");
@@ -258,15 +263,20 @@ public static class AppUpdateService
     public static async Task<VerifiedInstaller> DownloadAndVerifyAsync(UpdateManifest m, IProgress<int>? progress = null, CancellationToken ct = default)
     {
         if (!m.CanInstall) throw new UpdateException("Δεν υπάρχει επαληθεύσιμο SHA-256 επίσημου installer.");
+        var version = ParseVersion(m.Version);
+        if (version is null || m.Version != version.ToString(3)) throw new UpdateException("Μη έγκυρη έκδοση installer.");
+        var sourceKind = Classify(m.Url, out var source);
+        if (sourceKind == SourceKind.None) throw new UpdateException("Δεν ορίστηκε installer.");
+        m = m with { Url = source };
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
         deadline.CancelAfter(TimeSpan.FromMinutes(20));
         ct = deadline.Token;
-        var remote = m.Url.StartsWith("http", StringComparison.OrdinalIgnoreCase);
+        var remote = sourceKind == SourceKind.Remote;
         var expected = await ExpectedHashAsync(m, remote, ct);
         Directory.CreateDirectory(UpdateDir);
-        foreach (var old in Directory.GetFiles(UpdateDir, "EnfiaPro-Setup-*")) { try { File.Delete(old); } catch { } }
-        var part = Path.Combine(UpdateDir, $"EnfiaPro-Setup-{m.Version}.exe.part");
-        var final = Path.Combine(UpdateDir, $"EnfiaPro-Setup-{m.Version}.exe");
+        var attempt = Guid.NewGuid().ToString("N");
+        var final = Path.Combine(UpdateDir, $"EnfiaPro-Setup-{m.Version}-{attempt}.exe");
+        var part = final + ".part";
         try
         {
             string actual;
@@ -290,7 +300,7 @@ public static class AppUpdateService
                     }
                     if (total > MaxInstallerBytes) throw new UpdateException("Ο installer είναι μεγαλύτερος από το επιτρεπτό όριο.");
                     using (src)
-                    using (var dst = new FileStream(part, FileMode.Create, FileAccess.Write, FileShare.None))
+                    using (var dst = new FileStream(part, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                     {
                         var buf = new byte[81920]; long done = 0; int n, last = -1;
                         while ((n = await src.ReadAsync(buf, ct)) > 0)
@@ -299,6 +309,8 @@ public static class AppUpdateService
                             sha.TransformBlock(buf, 0, n, null, 0); await dst.WriteAsync(buf.AsMemory(0, n), ct);
                             if (total > 0) { int pc = (int)(done * 100 / total); if (pc != last) { last = pc; progress?.Report(pc); } }
                         }
+                        if (done == 0 || (total >= 0 && done != total)) throw new UpdateException("Ελλιπής λήψη installer.");
+                        dst.Flush(flushToDisk: true);
                         sha.TransformFinalBlock(Array.Empty<byte>(), 0, 0);
                     }
                 }
@@ -306,7 +318,8 @@ public static class AppUpdateService
                 actual = Convert.ToHexString(sha.Hash!).ToLowerInvariant();
             }
             if (!string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase)) throw new HashMismatchException(expected, actual);
-            File.Move(part, final, true);
+            ct.ThrowIfCancellationRequested();
+            File.Move(part, final, false);
             // Κρατάμε handle ανάγνωσης (FileShare.Read: κανείς δεν μπορεί να γράψει/διαγράψει) και ξαναελέγχουμε το hash ΠΑΝΩ στο ίδιο handle.
             var h = new FileStream(final, FileMode.Open, FileAccess.Read, FileShare.Read);
             try

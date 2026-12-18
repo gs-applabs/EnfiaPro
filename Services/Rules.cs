@@ -286,6 +286,20 @@ public static class RulesRepository
     public static string? UserFileOverride { get; set; }
     static string UserPath => UserFileOverride ?? UserFile;
 
+    // Rule releases are year.sequence[.uN], not lexical strings (e.g. .100 > .99).
+    internal static int CompareRuleVersions(string left, string right)
+    {
+        static (int Year, int Sequence, int Revision)? Parse(string value)
+        {
+            var m = System.Text.RegularExpressions.Regex.Match(value, @"\A([0-9]{1,9})\.([0-9]{1,9})(?:\.u([0-9]{1,9}))?\z");
+            return m.Success ? (int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture), int.Parse(m.Groups[2].Value, System.Globalization.CultureInfo.InvariantCulture), m.Groups[3].Success ? int.Parse(m.Groups[3].Value, System.Globalization.CultureInfo.InvariantCulture) : 0) : null;
+        }
+        var a = Parse(left); var b = Parse(right);
+        if (a.HasValue && b.HasValue) return a.Value.CompareTo(b.Value);
+        // Preserve compatibility with previously accepted custom version labels.
+        return string.CompareOrdinal(left, right);
+    }
+
     static string VersionOf(string path)
     {
         try { return ReadActiveRules(path).Version; } catch { return ""; }
@@ -299,7 +313,7 @@ public static class RulesRepository
         if (!File.Exists(user)) return BundledFile;
         var userVersion = VersionOf(user);
         if (string.IsNullOrEmpty(userVersion)) return BundledFile;
-        if (File.Exists(BundledFile) && string.CompareOrdinal(VersionOf(BundledFile), userVersion) > 0) return BundledFile;
+        if (File.Exists(BundledFile) && CompareRuleVersions(VersionOf(BundledFile), userVersion) > 0) return BundledFile;
         return user;
     }
 
@@ -354,7 +368,7 @@ public static class RulesRepository
             var sha = m.GetProperty("sha256").GetString();
             if (string.IsNullOrWhiteSpace(ver) || ver.Length > 80 || ver.Contains("draft", StringComparison.OrdinalIgnoreCase) || sha is null || sha.Length != 64 || !sha.All(Uri.IsHexDigit))
                 return "Μη έγκυρο manifest. Δεν έγινε ενημέρωση.";
-            if (string.CompareOrdinal(ver, cur.Version) <= 0) return $"Η βάση είναι ενημερωμένη ({cur.Version}).";
+            if (CompareRuleVersions(ver, cur.Version) <= 0) return $"Η βάση είναι ενημερωμένη ({cur.Version}).";
             if (!IsHttpsUrl(rulesUrl)) return "Το αρχείο κανόνων του manifest πρέπει να είναι διεύθυνση https://. Δεν έγινε ενημέρωση.";
             var bytes = await ReadLimitedAsync(http, rulesUrl!, MaxRulesBytes, deadline.Token);
             if (!Convert.ToHexString(SHA256.HashData(bytes)).Equals(sha, StringComparison.OrdinalIgnoreCase))
@@ -377,7 +391,7 @@ public static class RulesRepository
                 RequireUniqueJsonFields(existing.RootElement);
                 var oldVersion = existing.RootElement.Deserialize<Rules>(Opt)?.Version;
                 if (string.IsNullOrWhiteSpace(oldVersion)) return "Μη έγκυρη υπάρχουσα βάση. Δεν έγινε ενημέρωση.";
-                if (string.CompareOrdinal(ver, oldVersion) <= 0) return $"Η βάση είναι ενημερωμένη ({oldVersion}).";
+                if (CompareRuleVersions(ver, oldVersion) <= 0) return $"Η βάση είναι ενημερωμένη ({oldVersion}).";
             }
             var tmp = destination + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try

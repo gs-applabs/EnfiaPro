@@ -87,15 +87,69 @@ public static class UserData
                 if (paths.Contains(parent) || File.Exists(parent))
                     throw new InvalidOperationException("Σύγκρουση αρχείου και φακέλου στο αντίγραφο: " + dest);
 
-        int w = 0, s = 0;
-        foreach (var (entry, dest) in plan)
+        var stage = Directory.CreateTempSubdirectory("enfia-restore-").FullName;
+        var prepared = new List<(string Destination, string Payload, string? Original)>();
+        var applied = new List<(string Destination, string? Original)>();
+        var createdDirectories = new List<string>();
+        bool retainStage = false;
+        int skipped = 0;
+        try
         {
-            if (File.Exists(dest) && !overwrite) { s++; continue; }
-            Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
-            AtomicLocalFile.Write(dest, stream => { using var input = entry.Open(); input.CopyTo(stream); });
-            w++;
+            // Read the complete archive and capture originals before touching live files.
+            foreach (var (entry, dest) in plan)
+            {
+                if (File.Exists(dest) && !overwrite) { skipped++; continue; }
+                var payload = Path.Combine(stage, prepared.Count + ".new");
+                using (var input = entry.Open())
+                using (var output = new FileStream(payload, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    input.CopyTo(output);
+                    if (output.Length != entry.Length) throw new InvalidDataException("Ελλιπές αρχείο αντιγράφου.");
+                }
+                string? original = null;
+                if (File.Exists(dest))
+                {
+                    original = Path.Combine(stage, prepared.Count + ".old");
+                    File.Copy(dest, original, false);
+                }
+                prepared.Add((dest, payload, original));
+            }
+            foreach (var item in prepared)
+            {
+                var parent = Path.GetDirectoryName(item.Destination)!;
+                var missing = new Stack<string>();
+                for (var dir = parent; !Directory.Exists(dir); dir = Path.GetDirectoryName(dir)!)
+                    missing.Push(dir);
+                while (missing.Count > 0) { var dir = missing.Pop(); Directory.CreateDirectory(dir); createdDirectories.Add(dir); }
+                AtomicLocalFile.Write(item.Destination, stream => { using var input = File.OpenRead(item.Payload); input.CopyTo(stream); });
+                applied.Add((item.Destination, item.Original));
+            }
+            return (applied.Count, skipped);
         }
-        return (w, s);
+        catch (Exception failure)
+        {
+            var rollbackErrors = new List<Exception>();
+            foreach (var (dest, original) in applied.AsEnumerable().Reverse())
+                try
+                {
+                    if (original is null) File.Delete(dest);
+                    else AtomicLocalFile.Write(dest, stream => { using var input = File.OpenRead(original); input.CopyTo(stream); });
+                }
+                catch (Exception ex) { rollbackErrors.Add(ex); }
+            foreach (var dir in createdDirectories.AsEnumerable().Reverse())
+                try { if (!Directory.EnumerateFileSystemEntries(dir).Any()) Directory.Delete(dir); }
+                catch (IOException) { } catch (UnauthorizedAccessException) { }
+            if (rollbackErrors.Count > 0)
+            {
+                retainStage = true;
+                throw new IOException("Η επαναφορά απέτυχε και δεν ολοκληρώθηκε η αναίρεση. Διατηρήθηκαν προσωρινά αντίγραφα στο: " + stage, new AggregateException(new[] { failure }.Concat(rollbackErrors)));
+            }
+            throw;
+        }
+        finally
+        {
+            if (!retainStage) try { Directory.Delete(stage, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        }
     }
 
     private static bool IsDevice(string name)

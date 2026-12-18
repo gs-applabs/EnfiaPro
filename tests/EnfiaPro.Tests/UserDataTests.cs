@@ -98,4 +98,28 @@ public class UserDataTests
         }
         finally { UserData.FolderOverride = null; try { Directory.Delete(b, true); } catch { } File.Delete(zip); }
     }
+    [Fact]
+    public void RestoreFailureRollsBackEarlierReplacement()
+    {
+        var b = Tmp(); var zip = Tmp() + ".zip";
+        try
+        {
+            UserData.FolderOverride = b; Directory.CreateDirectory(b);
+            var first = Path.Combine(b, "first.txt"); var second = Path.Combine(b, "second.txt");
+            File.WriteAllText(first, "old-first"); File.WriteAllText(second, "old-second");
+            using (var z = ZipFile.Open(zip, ZipArchiveMode.Create))
+            {
+                z.CreateEntry("_ENFIAPRO_BACKUP.txt");
+                using (var w = new StreamWriter(z.CreateEntry("first.txt").Open())) w.Write("new-first");
+                using (var w = new StreamWriter(z.CreateEntry("second.txt").Open())) w.Write("new-second");
+            }
+            using (var locked = new FileStream(second, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                Assert.ThrowsAny<IOException>(() => UserData.Import(zip, true));
+                Assert.Equal("old-first", File.ReadAllText(first));
+            }
+            Assert.Equal("old-second", File.ReadAllText(second));
+        }
+        finally { UserData.FolderOverride = null; try { Directory.Delete(b, true); } catch { } File.Delete(zip); }
+    }
 }
