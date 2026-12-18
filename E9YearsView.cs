@@ -17,6 +17,7 @@ public class PromptWindow : Window
     {
         Title = title; Width = 380; SizeToContent = SizeToContent.Height; WindowStartupLocation = WindowStartupLocation.CenterOwner; ResizeMode = ResizeMode.NoResize;
         SetResourceReference(BackgroundProperty, "BgBrush"); SetResourceReference(ForegroundProperty, "FgBrush"); FontFamily = new System.Windows.Media.FontFamily("Segoe UI");
+        System.Windows.Automation.AutomationProperties.SetName(box, label);
         box.Text = def; var ok = new Button { Content = "ΟΚ", IsDefault = true, MinWidth = 80 }; ok.Click += (_, _) => DialogResult = true;
         var cancel = new Button { Content = "Ακύρωση", IsCancel = true, MinWidth = 80 };
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right }; buttons.Children.Add(ok); buttons.Children.Add(cancel);
@@ -181,16 +182,19 @@ public class E9YearsView : UserControl
             : $"Έτος {d.Year} · {d.Kind} · {d.Properties.Count} γραμμές · πηγή: {d.Source} · εισήχθη {d.ImportedAt:dd/MM/yyyy HH:mm}" + (d.Afm != "" ? $" · ΑΦΜ {MaskAfm(d.Afm)}" : "");
     }
 
-    void Add(E9Declaration d)
+    internal static bool TryDeclarationYear(string? value, out int year) =>
+        int.TryParse(value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out year) && year is > 1990 and < 2100;
+
+    bool Add(E9Declaration d)
     {
         var existing = years.FirstOrDefault(x => x.Year == d.Year && x.Kind == d.Kind);
         if (existing != null)
         {
-            if (Dlg.Show($"Υπάρχει ήδη δήλωση {d.Kind} για το {d.Year}. Αντικατάσταση;", "ΕΝΦΙΑ Pro", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return;
+            if (Dlg.Show($"Υπάρχει ήδη δήλωση {d.Kind} για το {d.Year}. Αντικατάσταση;", "ΕΝΦΙΑ Pro", MessageBoxButton.YesNo, MessageBoxImage.Question) != MessageBoxResult.Yes) return false;
             years.Remove(existing);
         }
         years.Add(d); var sorted = years.OrderByDescending(x => x.Year).ThenBy(x => x.Kind).ToList(); years.Clear(); foreach (var x in sorted) years.Add(x);
-        list.SelectedItem = d; dirty();
+        list.SelectedItem = d; dirty(); return true;
     }
 
     void Import_Click(object s, RoutedEventArgs e)
@@ -200,9 +204,11 @@ public class E9YearsView : UserControl
         {
             var r = E9Import.FromExcel(dlg.FileName);
             var yr = PromptWindow.Ask(Window.GetWindow(this), "Έτος δήλωσης", $"Έτος μεταβολών της δήλωσης (βρέθηκε: {r.Declaration.Year}):", r.Declaration.Year.ToString());
-            if (yr == null) return; if (int.TryParse(yr, out var y) && y is > 1990 and < 2100) r.Declaration.Year = y;
+            if (yr == null) return;
+            if (!TryDeclarationYear(yr, out var y)) { Warn("Μη έγκυρο έτος δήλωσης (1991–2099). Δεν εισήχθησαν δεδομένα."); return; }
+            r.Declaration.Year = y;
             if (r.Declaration.Afm == "") r.Declaration.Afm = afm(); if (r.Declaration.Surname == "") r.Declaration.Surname = owner();
-            Add(r.Declaration);
+            if (!Add(r.Declaration)) return;
             status($"Εισήχθησαν {r.Declaration.Properties.Count} γραμμές για το {r.Declaration.Year}." + (r.Warnings.Count > 0 ? " ⚠ " + string.Join(" ", r.Warnings) : ""));
         }
         catch (Exception ex) { Warn("Αδυναμία εισαγωγής: " + ex.Message); }
@@ -212,8 +218,9 @@ public class E9YearsView : UserControl
     {
         var work = getWork(); if (work.Count == 0) { Warn("Η λίστα εργασίας είναι άδεια."); return; }
         var h = getHeader(); var yr = PromptWindow.Ask(Window.GetWindow(this), "Αποθήκευση ως έτος", "Έτος μεταβολών της δήλωσης:", string.IsNullOrWhiteSpace(h.Year) ? (DateTime.Now.Year - 1).ToString() : h.Year);
-        if (yr == null || !int.TryParse(yr, out var y)) return;
-        Add(new E9Declaration { Year = y, Kind = h.Kind, Source = "Λίστα εργασίας", Surname = owner(), Afm = afm(), Name = h.Name, Patronymic = h.Patronymic, Notes = h.Notes, Properties = work.Select(ProjectFile.Clone).ToList() });
+        if (yr == null) return;
+        if (!TryDeclarationYear(yr, out var y)) { Warn("Μη έγκυρο έτος δήλωσης (1991–2099). Δεν αποθηκεύτηκαν δεδομένα."); return; }
+        if (!Add(new E9Declaration { Year = y, Kind = h.Kind, Source = "Λίστα εργασίας", Surname = owner(), Afm = afm(), Name = h.Name, Patronymic = h.Patronymic, Notes = h.Notes, Properties = work.Select(ProjectFile.Clone).ToList() })) return;
         status($"Η λίστα εργασίας αποθηκεύτηκε ως δήλωση {y} ({work.Count} γραμμές).");
     }
 
@@ -228,7 +235,7 @@ public class E9YearsView : UserControl
     {
         var d = Sel; if (d == null) { Warn("Επιλέξτε έτος."); return; }
         var r = Dlg.Show("Να αντικατασταθεί η λίστα εργασίας (Ναι) ή να προστεθούν οι γραμμές στο τέλος (Όχι);", "ΕΝΦΙΑ Pro", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
-        if (r == MessageBoxResult.Cancel) return;
+        if (r is not (MessageBoxResult.Yes or MessageBoxResult.No)) return;
         setWork(d.Properties.Select(ProjectFile.Clone).ToList(), r == MessageBoxResult.Yes); status($"Αντιγράφηκαν {d.Properties.Count} γραμμές του {d.Year} στη λίστα εργασίας.");
     }
 
