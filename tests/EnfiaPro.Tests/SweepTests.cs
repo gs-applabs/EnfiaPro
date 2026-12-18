@@ -93,6 +93,11 @@ public class SweepTests
         {
             var props = new[] { new PropertyItem { Kind = PropKind.Building, Description = "Α", Area = 120, ZonePrice = 1500, BuildYear = 1930, Floor = FloorKind.Ground1, Frontage = Frontage.One, ObjectiveValue = 450000, OwnershipPct = 100, ExemptionProgram = id, DisasterYear = 2024, Heritage = her },
                                 new PropertyItem { Kind = PropKind.Land, Description = "Β", Area = 400, UnitValue = 300, ObjectiveValue = 120000, OwnershipPct = 50 } };
+            if (y < R.EnfiaValidFromYear)
+            {
+                Assert.Throws<InvalidOperationException>(() => calc.Calculate(props, y));
+                continue;
+            }
             var r = calc.Calculate(props, y);
             Assert.True(r.Final >= 0m && r.MainTax >= 0m && r.AdditionalTax >= 0m, $"{y} {id} {her}");
         }
