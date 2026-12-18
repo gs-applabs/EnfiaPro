@@ -264,18 +264,7 @@ public class E9YearsView : UserControl
                 if (target.SelectedItem is not E9Declaration selected) throw new InvalidOperationException("Επιλέξτε νεότερη δήλωση.");
                 output.Text = E9Tools.AnnualComparison(baseline, selected, out var counts);
                 var rows = new[] { ("Προσθήκες", counts.Added), ("Απουσίες", counts.Removed), ("Μεταβολές", counts.Changed), ("Ίδια", counts.Same) };
-                var maximum = Math.Max(1, rows.Max(r => r.Item2));
-                chart.Children.Add(new TextBlock { Text = "Σύγκριση μοναδικών ΑΤΑΚ — αριθμός εγγραφών", FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
-                foreach (var (label, count) in rows)
-                {
-                    var row = new Grid { Margin = new Thickness(0, 2, 0, 2) };
-                    row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(125) });
-                    row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
-                    var caption = new TextBlock { Text = $"{label}: {count}", TextWrapping = TextWrapping.Wrap };
-                    var meter = new ProgressBar { Minimum = 0, Maximum = maximum, Value = count, Height = 10, VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false, Focusable = false };
-                    System.Windows.Automation.AutomationProperties.SetName(meter, $"{label}: {count}");
-                    Grid.SetColumn(meter, 1); row.Children.Add(caption); row.Children.Add(meter); chart.Children.Add(row);
-                }
+                AddComparisonBars(chart, "Σύγκριση μοναδικών ΑΤΑΚ — αριθμός εγγραφών", rows);
                 chart.Children.Add(new TextBlock { Text = $"Γραμμές προς έλεγχο (χωριστά): {counts.ReviewRows}", TextWrapping = TextWrapping.Wrap });
                 chart.Visibility = Visibility.Visible;
                 copy.IsEnabled = export.IsEnabled = true;
@@ -296,6 +285,22 @@ public class E9YearsView : UserControl
         var summary = new Expander { Header = "Γράφημα σύγκρισης", IsExpanded = true, Content = new ScrollViewer { MaxHeight = 170, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = chart } };
         DockPanel.SetDock(summary, Dock.Top); layout.Children.Add(summary); layout.Children.Add(ReportViewer(output));
         win.Content = layout; Refresh(); win.ShowDialog();
+    }
+
+    private static void AddComparisonBars(StackPanel chart, string heading, (string Label, int Count)[] rows)
+    {
+        var maximum = Math.Max(1, rows.Max(r => r.Item2));
+        chart.Children.Add(new TextBlock { Text = heading, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+        foreach (var (label, count) in rows)
+        {
+            var row = new Grid { Margin = new Thickness(0, 2, 0, 2) };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(125) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            var caption = new TextBlock { Text = $"{label}: {count}", TextWrapping = TextWrapping.Wrap };
+            var meter = new ProgressBar { Minimum = 0, Maximum = maximum, Value = count, Height = 10, VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false, Focusable = false };
+            System.Windows.Automation.AutomationProperties.SetName(meter, $"{label}: {count}");
+            Grid.SetColumn(meter, 1); row.Children.Add(caption); row.Children.Add(meter); chart.Children.Add(row);
+        }
     }
 
     void Compare_Click(object s, RoutedEventArgs e)
@@ -332,7 +337,11 @@ public class E9YearsView : UserControl
             status($"Η λίστα εργασίας περιέχει {ch.Count} προτεινόμενες μεταβολές προς έλεγχο."); win.Close();
         };
         var bar = new WrapPanel { Margin = new Thickness(8) }; bar.Children.Add(apply); bar.Children.Add(only); DockPanel.SetDock(bar, Dock.Bottom);
-        var dp = new DockPanel(); dp.Children.Add(bar); dp.Children.Add(ReportViewer(txt)); win.Content = dp; win.ShowDialog();
+        var dp = new DockPanel(); dp.Children.Add(bar);
+        var chart = new StackPanel { Margin = new Thickness(8) };
+        AddComparisonBars(chart, "Προτεινόμενες μεταβολές — αριθμός γραμμών", new[] { ("Νέες (1)", ch.Count(c => c.Code == "1")), ("Μεταβολές (2)", ch.Count(c => c.Code == "2")), ("Διαγραφές (3)", ch.Count(c => c.Code == "3")) });
+        var summary = new Expander { Header = "Γράφημα προτεινόμενων μεταβολών", IsExpanded = true, Content = new ScrollViewer { MaxHeight = 150, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = chart } };
+        DockPanel.SetDock(summary, Dock.Top); dp.Children.Add(summary); dp.Children.Add(ReportViewer(txt)); win.Content = dp; win.ShowDialog();
     }
 
     IEnumerable<PropertyItem> Chosen()
