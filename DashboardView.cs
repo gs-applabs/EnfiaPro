@@ -71,30 +71,34 @@ public class DashboardView : UserControl
     }
 
     /// Πλακίδιο γρήγορης ενέργειας: μεγάλο εικονίδιο, τίτλος και σύντομη περιγραφή.
-    static Border Tile(string icon, string title, string desc, Action click)
+    static Button Tile(string icon, string title, string desc, Action click)
     {
         var sp = new StackPanel();
         var ic = new TextBlock { Text = icon, FontSize = 38, Margin = new Thickness(0, 0, 0, 6) }; ic.SetResourceReference(TextBlock.ForegroundProperty, "AccentBrush");
         sp.Children.Add(ic); sp.Children.Add(new TextBlock { Text = title, FontSize = 16, FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
         sp.Children.Add(Ui.Muted(new TextBlock { Text = desc, FontSize = 12, TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 2, 0, 0) }));
-        var b = new Border { Width = 200, MinHeight = 150, Margin = new Thickness(0, 0, 12, 12), Padding = new Thickness(14), CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(1), Cursor = System.Windows.Input.Cursors.Hand, Child = sp, ToolTip = desc };
-        b.SetResourceReference(Border.BackgroundProperty, "CardBrush"); b.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
-        b.MouseLeftButtonUp += (_, _) => click();
-        b.MouseEnter += (_, _) => b.SetResourceReference(Border.BorderBrushProperty, "AccentBrush"); b.MouseLeave += (_, _) => b.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
+        var b = ActionButton(sp,title,desc,200,150,click);
         return b;
     }
 
-    static Border Card(string icon, string title, string big, string sub, Action click)
+    static Button Card(string icon, string title, string big, string sub, Action click)
     {
         var sp = new StackPanel();
-        var top = new StackPanel { Orientation = Orientation.Horizontal };
-        top.Children.Add(new TextBlock { Text = icon, FontSize = 18, Margin = new Thickness(0, 0, 8, 0) }); top.Children.Add(Ui.Muted(new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap }));
-        sp.Children.Add(top); sp.Children.Add(new TextBlock { Text = big, FontSize = 26, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 6, 0, 2) });
+        var top = new DockPanel();
+        var glyph = new TextBlock { Text = icon, FontSize = 18, Margin = new Thickness(0, 0, 8, 0) }; DockPanel.SetDock(glyph, Dock.Left); top.Children.Add(glyph); top.Children.Add(Ui.Muted(new TextBlock { Text = title, VerticalAlignment = VerticalAlignment.Center, TextWrapping = TextWrapping.Wrap }));
+        sp.Children.Add(top); sp.Children.Add(new TextBlock { Text = big, TextWrapping = TextWrapping.Wrap, FontSize = 26, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0, 6, 0, 2) });
         sp.Children.Add(Ui.Muted(new TextBlock { Text = sub, FontSize = 12, TextWrapping = TextWrapping.Wrap }));
-        var b = new Border { Width = 285, MinHeight = 118, Margin = new Thickness(0, 0, 12, 12), Padding = new Thickness(14), CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(1), Cursor = System.Windows.Input.Cursors.Hand, Child = sp };
-        b.SetResourceReference(Border.BackgroundProperty, "CardBrush"); b.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
-        b.MouseLeftButtonUp += (_, _) => click();
-        b.MouseEnter += (_, _) => b.SetResourceReference(Border.BorderBrushProperty, "AccentBrush"); b.MouseLeave += (_, _) => b.SetResourceReference(Border.BorderBrushProperty, "LineBrush");
+        var b = ActionButton(sp,title,big+" · "+sub,285,118,click);
         return b;
     }
+    internal static Button ActionButton(UIElement content, string title, string description, double width, double minHeight, Action click)
+    {
+        var b = new Button { Width = width, MinHeight = minHeight, Margin = new Thickness(0,0,12,12), Content = content, ToolTip = description };
+        b.SetResourceReference(FrameworkElement.StyleProperty, "DashboardActionButton");
+        System.Windows.Automation.AutomationProperties.SetName(b,title);
+        System.Windows.Automation.AutomationProperties.SetHelpText(b,description);
+        b.Click += (_,_) => click();
+        return b;
+    }
+
 }
