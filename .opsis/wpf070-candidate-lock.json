@@ -1,0 +1,11 @@
+{
+  "repository": "gs-applabs/Opsis.UI-public",
+  "source": "c041d4f382d0786d51b06767e4277485ec0c4703",
+  "run": 50261123487,
+  "artifact": 17210626939,
+  "artifactSha256": "7465f9371a7905cdb1b1dc2bbe3e44969e6dd0ce8975709b79c83c950df26258",
+  "version": "0.7.0",
+  "assemblyVersion": "0.6.1.0",
+  "fileVersion": "0.7.0.0",
+  "status": "producer WPF job passed; global workflow not passed; exact consumer recertification required"
+}

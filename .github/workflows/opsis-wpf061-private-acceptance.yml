@@ -1,4 +1,4 @@
-name: ENFIA development WPF exact public candidate acceptance
+name: ENFIA development WPF 0.7.0 exact producer candidate acceptance
 on:
   push:
     branches: ['main', 'integration/opsis-wpf061-net11', 'fix/gearwin-release-updater']
@@ -17,23 +17,38 @@ jobs:
       - uses: actions/setup-dotnet@v6
         with:
           dotnet-version: 11.0.x
-      - name: Fetch and verify exact pinned public candidate
+      - name: Fetch and verify exact WPF 0.7.0 producer artifact
         shell: powershell
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $lock = Get-Content .opsis/wpf061-candidate-lock.json -Raw | ConvertFrom-Json
-          if ($lock.source -notmatch '^[a-f0-9]{40}$' -or $lock.zipSha256 -notmatch '^[a-fA-F0-9]{64}$' -or $lock.dllSha256 -notmatch '^[a-fA-F0-9]{64}$') { throw 'Invalid immutable candidate lock' }
-          if ($lock.run -ne 49213215909 -or $lock.artifact -ne 16716909385 -or $lock.deliveryCommit -ne '55271412f29883642949f5391263da029aaf33c5') { throw 'Incorrect verified candidate artifact' }
-          Invoke-WebRequest -UseBasicParsing -Uri 'https://raw.githubusercontent.com/gs-applabs/Opsis.UI-public/55271412f29883642949f5391263da029aaf33c5/delivery/unified-0.7.0-exact/Opsis.UI.Wpf-0.6.1-net11.zip' -OutFile wpf061.zip
-          if ((Get-FileHash wpf061.zip -Algorithm SHA256).Hash -ne $lock.zipSha256) { throw 'Wrong ZIP SHA256' }
-          Expand-Archive wpf061.zip candidate-wpf061
-          $manifest = Get-Content candidate-wpf061/manifest.json -Raw | ConvertFrom-Json
-          $dll = (Resolve-Path candidate-wpf061/Opsis.UI.Wpf.dll).Path
-          if ($manifest.source -ne $lock.source -or [string]$manifest.run -ne [string]$lock.run -or $manifest.version -ne '0.6.1' -or $manifest.targetFramework -ne 'net11.0-windows' -or $manifest.sha256 -ne $lock.dllSha256 -or (Get-FileHash $dll -Algorithm SHA256).Hash -ne $lock.dllSha256) { throw 'Wrong DLL provenance' }
-          if ((Get-FileHash 'libs/Opsis.UI.Wpf.dll' -Algorithm SHA256).Hash -ne $lock.dllSha256) { throw 'Committed WPF candidate differs' }
-          if ([Reflection.AssemblyName]::GetAssemblyName($dll).Name -ne 'Opsis.UI.Wpf' -or [Reflection.AssemblyName]::GetAssemblyName($dll).Version.ToString() -ne '0.6.1.0') { throw 'Wrong WPF assembly identity' }
-          [IO.File]::AppendAllText($env:GITHUB_ENV, "OPSIS_WPF_DLL=$dll`nOPSIS_WPF_EXPECTED=$($lock.dllSha256)`n", (New-Object Text.UTF8Encoding($false)))
+          $lock = Get-Content .opsis/wpf070-candidate-lock.json -Raw | ConvertFrom-Json
+          if ($lock.repository -ne 'gs-applabs/Opsis.UI-public' -or $lock.source -notmatch '^[a-f0-9]{40}$' -or $lock.artifactSha256 -notmatch '^[a-f0-9]{64}$') { throw 'Invalid immutable candidate lock' }
+          $headers = @{ Authorization = "Bearer $env:GH_TOKEN"; Accept = 'application/vnd.github+json'; 'X-GitHub-Api-Version' = '2022-11-28' }
+          $base = "https://api.github.com/repos/$($lock.repository)/actions"
+          $run = Invoke-RestMethod -Headers $headers -Uri "$base/runs/$($lock.run)"
+          if ($run.head_sha -ne $lock.source -or $run.status -ne 'completed') { throw 'Incorrect producer run' }
+          $jobs = Invoke-RestMethod -Headers $headers -Uri "$base/runs/$($lock.run)/jobs?per_page=100"
+          $producer = @($jobs.jobs | Where-Object { $_.name -eq 'wpf' -and $_.conclusion -eq 'success' })
+          if ($producer.Count -ne 1) { throw 'Producer WPF job not successful' }
+          $artifact = Invoke-RestMethod -Headers $headers -Uri "$base/artifacts/$($lock.artifact)"
+          if ($artifact.expired -or $artifact.name -ne 'Opsis.UI.Wpf-0.7.0-net11-verified-candidate' -or $artifact.workflow_run.id -ne $lock.run -or $artifact.digest -ne "sha256:$($lock.artifactSha256)") { throw 'Incorrect producer artifact' }
+          Invoke-WebRequest -UseBasicParsing -Headers $headers -Uri "$base/artifacts/$($lock.artifact)/zip" -OutFile wpf070-artifact.zip
+          if ((Get-FileHash wpf070-artifact.zip -Algorithm SHA256).Hash -ne $lock.artifactSha256) { throw 'Wrong artifact SHA256' }
+          Expand-Archive wpf070-artifact.zip delivery-wpf070
+          $zip = @(Get-ChildItem delivery-wpf070 -Recurse -Filter Opsis.UI.Wpf-0.7.0-net11.zip)
+          $checksum = @(Get-ChildItem delivery-wpf070 -Recurse -Filter Opsis.UI.Wpf-0.7.0-net11.zip.sha256)
+          if ($zip.Count -ne 1 -or $checksum.Count -ne 1 -or (Get-FileHash $zip[0].FullName -Algorithm SHA256).Hash -ne ((Get-Content $checksum[0].FullName -Raw).Trim() -split '\s+')[0]) { throw 'Wrong candidate package SHA256' }
+          Expand-Archive $zip[0].FullName candidate-wpf070
+          $manifest = Get-Content candidate-wpf070/manifest.json -Raw | ConvertFrom-Json
+          $dll = (Resolve-Path candidate-wpf070/Opsis.UI.Wpf.dll).Path
+          if ($manifest.source -ne $lock.source -or [string]$manifest.run -ne [string]$lock.run -or $manifest.version -ne $lock.version -or $manifest.targetFramework -ne 'net11.0-windows' -or $manifest.assemblyVersion -ne $lock.assemblyVersion -or $manifest.fileVersion -ne $lock.fileVersion -or (Get-FileHash $dll -Algorithm SHA256).Hash -ne $manifest.sha256) { throw 'Wrong DLL provenance' }
+          $identity = [Reflection.AssemblyName]::GetAssemblyName($dll)
+          if ($identity.Name -ne 'Opsis.UI.Wpf' -or $identity.Version.ToString() -ne $lock.assemblyVersion -or [Diagnostics.FileVersionInfo]::GetVersionInfo($dll).FileVersion -ne $lock.fileVersion) { throw 'Wrong WPF binary identity' }
+          [IO.File]::AppendAllText($env:GITHUB_ENV, "OPSIS_WPF_DLL=$dll`nOPSIS_WPF_EXPECTED=$($manifest.sha256)`n", (New-Object Text.UTF8Encoding($false)))
           New-Item -ItemType Directory -Force integration-evidence | Out-Null
+          Copy-Item candidate-wpf070/manifest.json integration-evidence/producer-manifest.json
       - name: Build exact application source and verify deployed DLL
         shell: powershell
         run: |
@@ -60,6 +75,6 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: wpf061-enfia-acceptance
+          name: wpf070-enfia-acceptance
           path: integration-evidence/
           if-no-files-found: warn
