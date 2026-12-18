@@ -80,7 +80,7 @@ public class SourcesWindow : Window
     void Reload(string? select)
     {
         docs = lib.List();
-        list.ItemsSource = docs.Select(d => new ListBoxItem { Content = SrcRow(d), ToolTip = d.Use, Tag = d }).ToList();
+        list.ItemsSource = docs.Select(d => new ListBoxItem { Content = SrcRow(d), ToolTip = string.IsNullOrWhiteSpace(d.Source) ? d.Use : d.Use + Environment.NewLine + d.Source, Tag = d }).ToList();
         if (docs.Count == 0) { text.Text = "Δεν βρέθηκε ο φάκελος Data\\sources."; Buttons(); return; }
         var i = select == null ? 0 : Math.Max(0, docs.FindIndex(d => d.File == select)); list.SelectedIndex = i;
     }
@@ -94,12 +94,12 @@ public class SourcesWindow : Window
         if (!string.IsNullOrWhiteSpace(d.Use)) { var u = new TextBlock { Text = d.Use, TextWrapping = TextWrapping.Wrap, FontSize = 11.5 }; u.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush"); sp.Children.Add(u); }
         return sp;
     }
-    static string Badge(LibDoc d) => (d.Verified && !d.BuiltIn ? "✓ " : "") + (d.Edited ? "✎ " : "") + (d.HasPdf ? "📄 " : "") + (d.Kind == "reference" ? "ⓘ " : "") + (d.Kind == "auto" ? "⟳ " : "");
+    static string Badge(LibDoc d) => (d.Verified && !d.BuiltIn ? "✓ " : "") + (d.Edited ? "✎ " : "") + (d.HasPdf ? "📄 " : "") + (d.IsResearchReference ? "ⓘ " : "") + (d.Kind == "auto" ? "⟳ " : "");
 
     void Select(LibDoc d)
     {
         cur = d; editing = false; text.IsReadOnly = true; text.Text = lib.Read(d); pos = 0; pdf = lib.ReadPdf(d); page = 0; pages = 0;
-        info.Text = $"{text.Text.Length / 1024:N0} KB" + (d.BuiltIn ? (d.Kind == "reference" ? " · παραπομπή — όχι πιστοποιημένο πρωτότυπο" : " · ενσωματωμένο") : d.Verified ? " · ελεγμένο ✓" : d.Edited ? " · διορθωμένο" : " · μη ελεγμένο");
+        info.Text = $"{text.Text.Length / 1024:N0} KB" + (d.IsResearchReference ? " · παραπομπή — όχι πιστοποιημένο πρωτότυπο" : d.BuiltIn ? " · ενσωματωμένο" : d.Verified ? " · ελεγμένο ✓" : d.Edited ? " · διορθωμένο" : " · μη ελεγμένο");
         if (pdfPane.Visibility == Visibility.Visible) Render();
         Buttons();
     }
@@ -108,8 +108,8 @@ public class SourcesWindow : Window
     {
         bool has = cur != null, own = has && !cur!.BuiltIn;
         bCopy.IsEnabled = has && cur!.BuiltIn; bEdit.IsEnabled = own; bEdit.Content = editing ? "✎ Λήξη επεξεργασίας" : "✎ Επεξεργασία"; bSave.IsEnabled = own && editing;
-        bRevert.IsEnabled = own && cur!.Edited; bVerify.IsEnabled = own; bVerify.Content = own && cur!.Verified ? "✓ Ελεγμένο (αφαίρεση)" : "✓ Σήμανση ως ελεγμένο"; bPdf.IsEnabled = has && (pdf != null || pdfPane.Visibility == Visibility.Visible);
-        bAnalyze.IsEnabled = has; bNums.IsEnabled = has; bDraft.IsEnabled = has; bDelete.IsEnabled = own;
+        bRevert.IsEnabled = own && cur!.Edited; bVerify.IsEnabled = has && cur!.CanMarkVerified; bVerify.Content = own && cur!.Verified ? "✓ Ελεγμένο (αφαίρεση)" : "✓ Σήμανση ως ελεγμένο"; bPdf.IsEnabled = has && (pdf != null || pdfPane.Visibility == Visibility.Visible);
+        bAnalyze.IsEnabled = has; bNums.IsEnabled = has; bDraft.IsEnabled = has && cur!.CanDraftRules && !editing; bDelete.IsEnabled = own;
     }
 
     async Task FetchFek()
@@ -177,7 +177,7 @@ public class SourcesWindow : Window
         lib.Revert(cur); Reload(cur.File);
     }
 
-    void ToggleVerified() { if (cur == null || cur.BuiltIn) return; lib.SetVerified(cur, !cur.Verified); Reload(cur.File); }
+    void ToggleVerified() { if (cur == null || !cur.CanMarkVerified) return; lib.SetVerified(cur, !cur.Verified); Reload(cur.File); }
 
     void Delete()
     {
@@ -189,7 +189,7 @@ public class SourcesWindow : Window
     /// Από τα ευρήματα της ανάλυσης φτιάχνει ΣΧΕΔΙΟ rules.json (ποιες ενότητες κανόνων να ελεγχθούν). Δεν αλλάζει τιμές και δεν ενεργοποιείται αυτόματα.
     void Draft()
     {
-        if (cur == null) return;
+        if (cur == null || !cur.CanDraftRules || editing) return;
         var f = LawAnalyzer.Analyze(text.Text, this.rules.LawWatch.ArticleMap);
         if (f.Count == 0) { Dlg.Show("Δεν βρέθηκαν διατάξεις που τροποποιούν άρθρα κωδίκων – δεν υπάρχει τι να μπει στο σχέδιο.", "Σχέδιο κανόνων", MessageBoxButton.OK, MessageBoxImage.Information); return; }
         var alerts = f.Select(x => new LawAlert($"doc:{cur.File}:{x.Code}:{x.TargetArticle}", "Βιβλιοθήκη εγγράφων", $"{cur.Title}: {x.Action} άρθρου {x.TargetArticle} {x.Code}", LawAnalyzer.Summarize(new[] { x }) + Environment.NewLine + x.Excerpt, "")).ToList();

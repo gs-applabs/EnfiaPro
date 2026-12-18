@@ -82,4 +82,33 @@ public class DocLibraryTests
         var (w, h, bgra) = FekPdf.RenderPage(bytes, 0, 1.0); Assert.True(w > 300 && h > 400); Assert.Equal(w * h * 4, bgra.Length);
         var lib = Fresh(); var d = lib.ImportPdf(bytes, "ΦΕΚ Α 74/2026"); Assert.Contains("Κώδικα Φορολογίας Περιουσίας", lib.Read(d));
     }
+
+    [Fact]
+    public void ResearchReferenceCopyPreservesProvenanceAndCannotBecomeVerifiedOrDraft()
+    {
+        var lib = Fresh();
+        var reference = lib.List().First(d => d.BuiltIn && d.IsResearchReference);
+        var copy = lib.CopyBuiltIn(reference);
+        Assert.False(copy.BuiltIn);
+        Assert.True(copy.IsResearchReference);
+        Assert.Equal(reference.Source, copy.Source);
+        Assert.False(copy.CanDraftRules);
+        Assert.False(copy.CanMarkVerified);
+        Assert.Throws<InvalidOperationException>(() => lib.SetVerified(copy, true));
+        Assert.Throws<InvalidOperationException>(() => lib.SetVerified(copy with { Kind = "copy" }, true));
+        Assert.True(lib.SaveText(copy, lib.Read(copy) + "\nΣημείωση"));
+        var edited = lib.List().Single(d => d.File == copy.File);
+        Assert.True(edited.IsResearchReference);
+        Assert.False(edited.Verified);
+        Assert.False(edited.CanDraftRules);
+    }
+
+    [Fact]
+    public void ImportedReferenceCannotBeVerifiedEvenIfCallerChangesKind()
+    {
+        var lib = Fresh();
+        var d = lib.ImportText("Ερευνητική παραπομπή", "Σημείωση", "https://example.invalid/ref", "reference");
+        Assert.Throws<InvalidOperationException>(() => lib.SetVerified(d with { Kind = "pdf" }, true));
+        Assert.False(lib.List().Single(x => x.File == d.File).Verified);
+    }
 }

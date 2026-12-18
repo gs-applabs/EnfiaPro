@@ -6,7 +6,12 @@ using System.Text.RegularExpressions;
 namespace EnfiaPro.Services;
 
 /// Έγγραφο της βιβλιοθήκης: ενσωματωμένο (Data/sources, μόνο ανάγνωση) ή του χρήστη (%APPDATA%\EnfiaPro\sources, με δυνατότητα διόρθωσης).
-public record LibDoc(string File, string Title, string Use, string Kind, string Source, DateTime Imported, bool Edited, bool Verified, bool BuiltIn, bool HasPdf, string PdfFile = "");
+public record LibDoc(string File, string Title, string Use, string Kind, string Source, DateTime Imported, bool Edited, bool Verified, bool BuiltIn, bool HasPdf, string PdfFile = "")
+{
+    public bool IsResearchReference => string.Equals(Kind, "reference", StringComparison.OrdinalIgnoreCase);
+    public bool CanDraftRules => !IsResearchReference;
+    public bool CanMarkVerified => !BuiltIn && !IsResearchReference;
+}
 
 /// Βιβλιοθήκη εγγράφων εκτός σύνδεσης: εισαγωγή PDF (ΦΕΚ, εγκύκλιοι, αποφάσεις) → κείμενο με PDFium, οπτικός έλεγχος σελίδων, διόρθωση κειμένου
 /// (το πρωτότυπο της εξαγωγής φυλάσσεται πάντα), σήμανση «ελεγμένο», αναζήτηση και αυτόματη ανάλυση άρθρων/ποσών – όλα τοπικά.
@@ -21,8 +26,8 @@ public class DocLibrary
 
     static List<Entry> LoadIndex()
     { try { return File.Exists(IndexPath) ? JsonSerializer.Deserialize<List<Entry>>(File.ReadAllText(IndexPath)) ?? new() : new(); } catch { return new(); } }
-    static void SaveIndex(List<Entry> l) { Directory.CreateDirectory(UserFolder); File.WriteAllText(IndexPath, JsonSerializer.Serialize(l, Opt)); }
-    static LibDoc ToDoc(Entry e) => new(e.File, e.Title, e.Use, e.Kind, e.Source, e.Imported, e.Edited, e.Verified, false, File.Exists(PdfPath(e.File)));
+    static void SaveIndex(List<Entry> l) { Directory.CreateDirectory(UserFolder); AtomicLocalFile.WriteText(IndexPath, JsonSerializer.Serialize(l, Opt)); }
+    static LibDoc ToDoc(Entry e) => new(e.File, e.Title, e.Use, e.Kind, e.Source, e.Imported, e.Edited, e.Verified && !string.Equals(e.Kind, "reference", StringComparison.OrdinalIgnoreCase), false, File.Exists(PdfPath(e.File)));
     static string PdfPath(string file) => Path.Combine(UserFolder, Path.ChangeExtension(file, ".pdf"));
     static string OrigPath(string file) => Path.Combine(UserFolder, Path.ChangeExtension(file, ".orig.md"));
 
@@ -36,7 +41,7 @@ public class DocLibrary
     public List<LibDoc> List()
     {
         var user = LoadIndex().Where(e => File.Exists(Path.Combine(UserFolder, e.File))).Select(ToDoc).ToList();
-        var built = OfflineSources.List().Where(b => user.All(u => u.File != b.File)).Select(b => new LibDoc(b.File, b.Title, b.Use, b.Kind, string.IsNullOrWhiteSpace(b.Source) ? "Data/sources" : b.Source, DateTime.MinValue, false, b.Kind != "reference", true, b.Pdf != "" && File.Exists(Path.Combine(OfflineSources.Folder, b.Pdf)), b.Pdf));
+        var built = OfflineSources.List().Where(b => user.All(u => u.File != b.File)).Select(b => new LibDoc(b.File, b.Title, b.Use, b.Kind, string.IsNullOrWhiteSpace(b.Source) ? "Data/sources" : b.Source, DateTime.MinValue, false, !string.Equals(b.Kind, "reference", StringComparison.OrdinalIgnoreCase), true, b.Pdf != "" && File.Exists(Path.Combine(OfflineSources.Folder, b.Pdf)), b.Pdf));
         return user.OrderByDescending(u => u.Imported).Concat(built).ToList();
     }
 
@@ -111,7 +116,9 @@ public class DocLibrary
         if (!d.BuiltIn) return d;
         var idx = LoadIndex(); Directory.CreateDirectory(UserFolder); var file = UniqueFile(d.Title + " (αντίγραφο)", idx); var text = Read(d);
         File.WriteAllText(Path.Combine(UserFolder, file), text); File.WriteAllText(OrigPath(file), text);
-        var e = new Entry { File = file, Title = d.Title + " (αντίγραφο)", Use = d.Use, Kind = "copy", Source = d.File, Imported = DateTime.Now };
+        var e = new Entry { File = file, Title = d.Title + " (αντίγραφο)", Use = d.Use,
+            Kind = d.IsResearchReference ? "reference" : "copy",
+            Source = d.IsResearchReference ? d.Source : d.File, Imported = DateTime.Now };
         idx.Add(e); SaveIndex(idx); return ToDoc(e);
     }
 
@@ -133,7 +140,16 @@ public class DocLibrary
         var idx = LoadIndex(); var e = idx.FirstOrDefault(x => x.File == d.File); if (e != null) { e.Edited = false; e.Verified = false; SaveIndex(idx); }
     }
 
-    public void SetVerified(LibDoc d, bool v) { var idx = LoadIndex(); var e = idx.FirstOrDefault(x => x.File == d.File); if (e != null) { e.Verified = v; SaveIndex(idx); } }
+    public void SetVerified(LibDoc d, bool v)
+    {
+        if (d.BuiltIn) throw new InvalidOperationException("Το ενσωματωμένο έγγραφο δεν αλλάζει κατάσταση.");
+        var idx = LoadIndex(); var e = idx.FirstOrDefault(x => x.File == d.File);
+        if (e == null) return;
+        // Check the persisted kind, not only the caller's possibly stale document.
+        if (v && (!d.CanMarkVerified || string.Equals(e.Kind, "reference", StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidOperationException("Η ερευνητική παραπομπή δεν πιστοποιείται ως πρωτότυπο. Εισαγάγετε το επίσημο έγγραφο χωριστά.");
+        e.Verified = v; SaveIndex(idx);
+    }
 
     public void Delete(LibDoc d)
     {
