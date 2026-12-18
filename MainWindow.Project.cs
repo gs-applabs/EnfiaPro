@@ -122,8 +122,19 @@ public partial class MainWindow
     void New_Click(object s, RoutedEventArgs e)
     {
         if (!ConfirmDiscard()) return;
-        restoring = true; props.Clear(); restoring = false; e9Years.Clear();
-        undo.Clear(); redo.Clear(); currentPath = null; OwnerBox.Text = AfmBox.Text = ""; dirty = false; UpdateTitle(); Status.Text = "Νέος φάκελος.";
+        restoring = true;
+        try
+        {
+            props.Clear(); e9Years.Clear();
+            OwnerBox.Text = AfmBox.Text = "";
+            YearBox.Text = cfg.DefaultYear.ToString();
+            ApplyHousehold(new HouseholdInfo());
+            ApplyE9Header(new E9Header());
+            Output.Clear();
+        }
+        finally { restoring = false; }
+        undo.Clear(); redo.Clear(); currentPath = null; dirty = false;
+        RefreshFolderView(); UpdateTitle(); Status.Text = "Νέος φάκελος.";
     }
     void Open_Click(object s, RoutedEventArgs e)
     {
@@ -131,21 +142,34 @@ public partial class MainWindow
         var d = new OpenFileDialog { Filter = "Φάκελος πελάτη ΕΝΦΙΑ Pro (*.enfia)|*.enfia|Όλα τα αρχεία|*.*" };
         if (d.ShowDialog() == true) OpenFile(d.FileName);
     }
-    void OpenFile(string path)
+    bool OpenFile(string path)
     {
         try
         {
             var data = ProjectFile.Load(path);
-            restoring = true; props.Clear(); foreach (var p in data.Properties) props.Add(p); restoring = false;
-            YearBox.Text = data.TaxYear.ToString(); OwnerBox.Text = data.Owner; AfmBox.Text = data.Afm; ApplyHousehold(data.Household); ApplyE9Header(data.E9);
-            e9Years.Clear(); foreach (var d9 in data.E9Declarations) e9Years.Add(d9);
+            restoring = true;
+            try
+            {
+                props.Clear(); foreach (var p in data.Properties) props.Add(p);
+                YearBox.Text = data.TaxYear.ToString(); OwnerBox.Text = data.Owner; AfmBox.Text = data.Afm;
+                ApplyHousehold(data.Household); ApplyE9Header(data.E9);
+                e9Years.Clear(); foreach (var d9 in data.E9Declarations) e9Years.Add(d9);
+                Output.Clear();
+            }
+            finally { restoring = false; }
             undo.Clear(); redo.Clear(); currentPath = path; dirty = false;
-            if (!path.Equals(AutoSavePath, StringComparison.OrdinalIgnoreCase)) { cfg.AddRecent(path); cfg.Save(); }
-            UpdateTitle();
+            if (!path.Equals(AutoSavePath, StringComparison.OrdinalIgnoreCase)) { cfg.AddRecent(path); try { cfg.Save(); } catch (Exception ex) { System.Diagnostics.Trace.TraceWarning("Recent files settings: " + ex.Message); } }
+            RefreshFolderView(); UpdateTitle();
             Status.Text = $"Άνοιξε το «{Path.GetFileName(path)}» ({props.Count} ακίνητα)." +
                 (data.RulesVersion != rules.Version && data.RulesVersion != "" ? $" ⚠ Αποθηκεύτηκε με κανόνες {data.RulesVersion}, τώρα ισχύουν {rules.Version}." : "");
+            return true;
         }
-        catch (Exception ex) { restoring = false; Dlg.Show("Αδυναμία ανοίγματος: " + ex.Message, "ΕΝΦΙΑ Pro", MessageBoxButton.OK, MessageBoxImage.Warning); }
+        catch (Exception ex) { restoring = false; Dlg.Show("Αδυναμία ανοίγματος: " + ex.Message, "ΕΝΦΙΑ Pro", MessageBoxButton.OK, MessageBoxImage.Warning); return false; }
+    }
+    void RefreshFolderView()
+    {
+        var page = navFull.Keys.FirstOrDefault(rb => rb.IsChecked == true)?.Tag as string ?? "dash";
+        Show(page);
     }
     void Save_Click(object s, RoutedEventArgs e) => SaveCurrent(false);
     void SaveAs_Click(object s, RoutedEventArgs e) => SaveCurrent(true);
@@ -183,14 +207,14 @@ public partial class MainWindow
             try { ProjectFile.Save(currentPath, Capture()); dirty = false; UpdateTitle(); Status.Text = $"Αυτόματη αποθήκευση {DateTime.Now:HH:mm}: {currentPath}"; try { if (File.Exists(AutoSavePath)) File.Delete(AutoSavePath); } catch { } return; }
             catch (Exception ex) { Status.Text = "Η αυτόματη αποθήκευση στο αρχείο απέτυχε: " + ex.Message; }
         }
-        if (!dirty || !cfg.AutoSave || props.Count == 0) return;
-        try { Directory.CreateDirectory(Path.GetDirectoryName(AutoSavePath)!); File.WriteAllText(AutoSavePath, ProjectFile.Serialize(Capture())); } catch (Exception ex) { Status.Text = "Το αυτόματο αντίγραφο ασφαλείας απέτυχε: " + ex.Message; }
+        if (!dirty || !cfg.AutoSave || restoring) return;
+        try { Directory.CreateDirectory(Path.GetDirectoryName(AutoSavePath)!); ProjectFile.Save(AutoSavePath, Capture()); } catch (Exception ex) { Status.Text = "Το αυτόματο αντίγραφο ασφαλείας απέτυχε: " + ex.Message; }
     }
     void OfferRecovery()
     {
         if (!File.Exists(AutoSavePath)) return;
         if (Dlg.Show("Βρέθηκε αυτόματο αντίγραφο ασφαλείας από προηγούμενη συνεδρία που δεν αποθηκεύτηκε. Επαναφορά;", "ΕΝΦΙΑ Pro", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes)
-        { OpenFile(AutoSavePath); currentPath = null; dirty = true; UpdateTitle(); }
+        { if (OpenFile(AutoSavePath)) { currentPath = null; dirty = true; RefreshFolderView(); UpdateTitle(); } }
         else try { File.Delete(AutoSavePath); } catch { }
     }
     void Window_Closing(object? s, CancelEventArgs e)

@@ -37,15 +37,23 @@ public static class ProjectFile
         var d = JsonSerializer.Deserialize<ProjectData>(json, Opt) ?? throw new InvalidDataException("Κενό αρχείο.");
         if (d.SchemaVersion > CurrentSchema)
             throw new InvalidDataException($"Το αρχείο δημιουργήθηκε από νεότερη έκδοση (σχήμα {d.SchemaVersion}). Ενημερώστε την εφαρμογή.");
+        Validate(d);
         return d;
+    }
+
+    private static void Validate(ProjectData d)
+    {
+        if (d.SchemaVersion < 1) throw new InvalidDataException("Μη έγκυρη έκδοση σχήματος φακέλου.");
+        if (d.Properties is null || d.Household is null || d.E9 is null || d.E9Declarations is null ||
+            d.Properties.Any(p => p is null) || d.E9Declarations.Any(e => e is null || e.Properties is null || e.Properties.Any(p => p is null)))
+            throw new InvalidDataException("Ο φάκελος περιέχει ελλιπή δομή δεδομένων. Δεν φορτώθηκε.");
     }
 
     public static void Save(string path, ProjectData d)
     {
         d.AppVersion = AppSettings.Version; d.SavedAt = DateTime.Now.ToString("s");
-        var tmp = path + ".tmp";                       // ασφαλής εγγραφή: πρώτα προσωρινό, μετά αντικατάσταση
-        File.WriteAllText(tmp, Serialize(d));
-        File.Move(tmp, path, true);
+        Validate(d);
+        AtomicLocalFile.WriteText(path, Serialize(d));
     }
 
     /// Βαθύ αντίγραφο ακινήτου (μέσω JSON).

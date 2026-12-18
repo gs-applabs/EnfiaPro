@@ -139,3 +139,5 @@
 - C6/C10: HTML annual comparison explicitly identifies the same-input scenario, retains unavailable-year rows and exposes per-year calculation warnings. Existing tax rules unchanged; Windows CI pending.
 
 - 18/12/2026 · R4.1 C1/C9: exact local gesture admission, no AltGr/Windows/undeclared modifier interception; editor keeps its own shortcuts except explicit save/save-as; repeat protection; command palette accessible keyboard/list interaction. CI pending.
+
+- 18/12/2026 · R4.1 C5: reset customer household/E9 metadata and stale output on new/open; validate malformed project structure before UI changes; unique temporary and flushed atomic project/settings/autosave writes; metadata-only recovery; tests pending.

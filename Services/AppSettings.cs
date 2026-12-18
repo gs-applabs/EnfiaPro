@@ -42,7 +42,7 @@ public class AppSettings
     public static AppSettings Load()
     { try { return File.Exists(File_) ? JsonSerializer.Deserialize<AppSettings>(File.ReadAllText(File_)) ?? new() : new(); } catch { return new(); } }
     public void Save()
-    { Directory.CreateDirectory(Path.GetDirectoryName(File_)!); File.WriteAllText(File_, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true })); }
+    { Directory.CreateDirectory(Path.GetDirectoryName(File_)!); AtomicLocalFile.WriteText(File_, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true })); }
 
     public static string Version => Assembly.GetExecutingAssembly().GetName().Version?.ToString(3) ?? "1.0.0";
     public static string Data(string sub) => Path.Combine(AppContext.BaseDirectory, "Data", sub);
