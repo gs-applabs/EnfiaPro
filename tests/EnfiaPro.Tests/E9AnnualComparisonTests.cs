@@ -25,13 +25,15 @@ public class E9AnnualComparisonTests
     {
         var old=P("A"); var next=P("A"); next.FieldIrrigated=true; next.ChangeCode="2";
         var same=P("B"); var sameNext=P("B"); sameNext.ChangeCode="3";
-        string result=E9Tools.AnnualComparison(D(2025,old,same,P("C")),D(2026,next,sameNext,P("D")));
+        string result=E9Tools.AnnualComparison(D(2025,old,same,P("C")),D(2026,next,sameNext,P("D")),out var counts);
+        Assert.Equal(new E9Tools.AnnualComparisonCounts(1,1,1,1,0),counts);
         Assert.Contains("Προσθήκες: 1 | Απουσίες: 1 | Μεταβολές: 1 | Ίδια: 1",result);
         Assert.Contains("ΑΡΔΕΥΟΜΕΝΗ",result); Assert.Equal("2",next.ChangeCode); Assert.False(old.FieldIrrigated);
     }
     [Fact] public void AmbiguousAndMissingIdentifiersAreNotSilentlyMatched()
     {
-        var result=E9Tools.AnnualComparison(D(2025,P("A"),P("A"),P("")),D(2026,P("A"),P("")));
+        var result=E9Tools.AnnualComparison(D(2025,P("A"),P("A"),P("")),D(2026,P("A"),P("")),out var counts);
+        Assert.Equal(new E9Tools.AnnualComparisonCounts(0,0,0,0,5),counts);
         Assert.Contains("Μεταβολές: 0 | Ίδια: 0 | Γραμμές προς έλεγχο: 5",result);
     }
     [Fact] public void RefusesDifferentTaxpayerAndReverseChronology()

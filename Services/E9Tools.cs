@@ -66,7 +66,11 @@ public static class E9Tools
 
     /// Read-only comparison of local yearly snapshots. Only unique nonblank ATAK
     /// identifiers are matched automatically; incomplete/ambiguous rows must be reviewed.
-    public static string AnnualComparison(E9Declaration previous, E9Declaration current)
+    public sealed record AnnualComparisonCounts(int Added, int Removed, int Changed, int Same, int ReviewRows);
+
+    public static string AnnualComparison(E9Declaration previous, E9Declaration current) => AnnualComparison(previous, current, out _);
+
+    public static string AnnualComparison(E9Declaration previous, E9Declaration current, out AnnualComparisonCounts counts)
     {
         if (previous.Year >= current.Year) throw new ArgumentException("Επιλέξτε δύο διαφορετικά έτη, από το παλαιότερο στο νεότερο.");
         if (!string.IsNullOrWhiteSpace(previous.Afm) && !string.IsNullOrWhiteSpace(current.Afm) &&
@@ -110,6 +114,7 @@ public static class E9Tools
         if (string.IsNullOrWhiteSpace(previous.Afm) || string.IsNullOrWhiteSpace(current.Afm))
             report.AppendLine("Προσοχή: λείπει ΑΦΜ σε μία ή και στις δύο δηλώσεις· επιβεβαιώστε ότι αφορούν τον ίδιο υπόχρεο.");
         report.AppendLine("Αφορά μόνο τις τοπικές εικόνες και τα διαθέσιμα πεδία εξαγωγής. Δεν αποτελεί δήλωση μεταβολών ή οδηγία υποβολής.");
+        counts = new(added, removed, changed, same, review);
         return report.AppendLine().Append(detail).ToString();
     }
 

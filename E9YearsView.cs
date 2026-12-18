@@ -254,10 +254,33 @@ public class E9YearsView : UserControl
         win.SetResourceReference(BackgroundProperty, "BgBrush"); win.SetResourceReference(ForegroundProperty, "FgBrush");
         var copy = new Button { Content = "Αντιγραφή αναφοράς", Margin = new Thickness(8) };
         var export = new Button { Content = "Αποθήκευση TXT…", Margin = new Thickness(8) };
+        var chart = new StackPanel { Margin = new Thickness(8, 0, 8, 4) };
         void Refresh()
         {
-            try { output.Text = E9Tools.AnnualComparison(baseline, (E9Declaration)target.SelectedItem); copy.IsEnabled = export.IsEnabled = true; }
-            catch (Exception ex) { output.Text = ex.Message; copy.IsEnabled = export.IsEnabled = false; }
+            chart.Children.Clear();
+            chart.Visibility = Visibility.Collapsed;
+            try
+            {
+                if (target.SelectedItem is not E9Declaration selected) throw new InvalidOperationException("Επιλέξτε νεότερη δήλωση.");
+                output.Text = E9Tools.AnnualComparison(baseline, selected, out var counts);
+                var rows = new[] { ("Προσθήκες", counts.Added), ("Απουσίες", counts.Removed), ("Μεταβολές", counts.Changed), ("Ίδια", counts.Same) };
+                var maximum = Math.Max(1, rows.Max(r => r.Item2));
+                chart.Children.Add(new TextBlock { Text = "Σύγκριση μοναδικών ΑΤΑΚ — αριθμός εγγραφών", FontWeight = FontWeights.SemiBold, TextWrapping = TextWrapping.Wrap });
+                foreach (var (label, count) in rows)
+                {
+                    var row = new Grid { Margin = new Thickness(0, 2, 0, 2) };
+                    row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(125) });
+                    row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+                    var caption = new TextBlock { Text = $"{label}: {count}", TextWrapping = TextWrapping.Wrap };
+                    var meter = new ProgressBar { Minimum = 0, Maximum = maximum, Value = count, Height = 10, VerticalAlignment = VerticalAlignment.Center, IsHitTestVisible = false, Focusable = false };
+                    System.Windows.Automation.AutomationProperties.SetName(meter, $"{label}: {count}");
+                    Grid.SetColumn(meter, 1); row.Children.Add(caption); row.Children.Add(meter); chart.Children.Add(row);
+                }
+                chart.Children.Add(new TextBlock { Text = $"Γραμμές προς έλεγχο (χωριστά): {counts.ReviewRows}", TextWrapping = TextWrapping.Wrap });
+                chart.Visibility = Visibility.Visible;
+                copy.IsEnabled = export.IsEnabled = true;
+            }
+            catch (Exception ex) { chart.Children.Clear(); chart.Visibility = Visibility.Collapsed; output.Text = ex.Message; copy.IsEnabled = export.IsEnabled = false; }
         }
         target.SelectionChanged += (_, _) => Refresh();
         copy.Click += (_, _) => { if (!ConfirmClipboard()) return; try { Clipboard.SetText(output.Text); } catch (Exception ex) { Warn("Αδυναμία αντιγραφής: " + ex.Message); } };
@@ -269,7 +292,9 @@ public class E9YearsView : UserControl
             catch (Exception ex) { Warn("Αδυναμία αποθήκευσης: " + ex.Message); }
         };
         var bar = new WrapPanel(); bar.Children.Add(target); bar.Children.Add(copy); bar.Children.Add(export);
-        var layout = new DockPanel(); DockPanel.SetDock(bar, Dock.Top); layout.Children.Add(bar); layout.Children.Add(ReportViewer(output));
+        var layout = new DockPanel(); DockPanel.SetDock(bar, Dock.Top); layout.Children.Add(bar);
+        var summary = new Expander { Header = "Γράφημα σύγκρισης", IsExpanded = true, Content = new ScrollViewer { MaxHeight = 170, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = chart } };
+        DockPanel.SetDock(summary, Dock.Top); layout.Children.Add(summary); layout.Children.Add(ReportViewer(output));
         win.Content = layout; Refresh(); win.ShowDialog();
     }
 
