@@ -229,7 +229,14 @@ public class CommandPalette : Window
         Ui.Muted(hint); DockPanel.SetDock(hint, Dock.Top); dock.Children.Add(hint);
         DockPanel.SetDock(box, Dock.Top); box.Margin = new Thickness(0, 0, 0, 8); dock.Children.Add(box);
         list.SetResourceReference(BackgroundProperty, "CardBrush"); dock.Children.Add(list); Content = dock;
-        box.TextChanged += (_, _) => Refresh(); box.PreviewKeyDown += Box_Key; list.MouseDoubleClick += (_, _) => Run();
+        System.Windows.Automation.AutomationProperties.SetName(box, "Αναζήτηση εντολής");
+        System.Windows.Automation.AutomationProperties.SetName(list, "Αποτελέσματα εντολών");
+        box.TextChanged += (_, _) => Refresh(); box.PreviewKeyDown += Box_Key;
+        list.MouseDoubleClick += (_, e) =>
+        {
+            if (e.OriginalSource is DependencyObject origin && ItemsControl.ContainerFromElement(list, origin) is ListBoxItem item && item.IsSelected) Run();
+        };
+        list.PreviewKeyDown += (_, e) => { if (e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.None) { Run(); e.Handled = true; } };
         Loaded += (_, _) => { Refresh(); box.Focus(); };
         PreviewKeyDown += (_, e) => { if (e.Key == Key.Escape) { Close(); e.Handled = true; } };
     }

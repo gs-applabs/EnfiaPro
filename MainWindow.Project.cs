@@ -206,8 +206,26 @@ public partial class MainWindow
     }
 
     // ---------- Συντομεύσεις και drag & drop ----------
+    // Exact local gestures only: never consume AltGr, Alt, Windows or undeclared Shift combinations.
+    internal static bool IsApplicationShortcut(Key key, ModifierKeys modifiers, bool inEditor)
+    {
+        if (inEditor)
+            return key == Key.S && (modifiers == ModifierKeys.Control || modifiers == (ModifierKeys.Control | ModifierKeys.Shift));
+        return modifiers switch
+        {
+            ModifierKeys.None => key is Key.F1 or Key.F4 or Key.F5,
+            ModifierKeys.Control => key is >= Key.D1 and <= Key.D8 or Key.OemComma or Key.S or Key.O or Key.N or Key.Z or Key.Y or Key.K or Key.D or Key.R or Key.M or Key.P or Key.E or Key.B or Key.T or Key.Delete,
+            ModifierKeys.Control | ModifierKeys.Shift => key is Key.S or Key.E or Key.N,
+            _ => false
+        };
+    }
+
     void Window_KeyDown(object s, KeyEventArgs e)
     {
+        if (e.Handled || !IsActive) return;
+        bool inEditor = Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase or PasswordBox or ComboBox;
+        if (!IsApplicationShortcut(e.Key, Keyboard.Modifiers, inEditor)) return;
+        if (e.IsRepeat) { e.Handled = true; return; }
         if (ExtraShortcuts(e)) { e.Handled = true; return; }
         if ((Keyboard.Modifiers & ModifierKeys.Control) == 0) return;
         bool inText = Keyboard.FocusedElement is System.Windows.Controls.Primitives.TextBoxBase;
