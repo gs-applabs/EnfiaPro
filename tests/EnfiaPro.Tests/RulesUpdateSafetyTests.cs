@@ -111,4 +111,29 @@ public class RulesUpdateSafetyTests
     }
 
 
+    [Fact]
+    public async Task MalformedManifestDoesNotReplaceExistingRules()
+    {
+        var dir = System.IO.Directory.CreateTempSubdirectory();
+        var target = System.IO.Path.Combine(dir.FullName, "rules.json");
+        try
+        {
+            System.IO.File.WriteAllText(target, "existing");
+            using var http = new HttpClient(new ReplyHandler(_ => new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+            { Content = new StringContent("{\"version\":42}") }));
+            Assert.Contains("Δεν έγινε", await RulesRepository.TryUpdateCoreAsync("https://example.org/m", T.Rules(), http, target));
+            Assert.Equal("existing", System.IO.File.ReadAllText(target));
+            Assert.Single(System.IO.Directory.GetFiles(dir.FullName));
+        }
+        finally { dir.Delete(true); }
+    }
+
+    [Theory]
+    [InlineData("http://example.org/m", 64)]
+    [InlineData("https://example.org/m", 0)]
+    public async Task InvalidDownloadRequestNeverReachesNetwork(string url, int limit)
+    {
+        using var http = new HttpClient(new ReplyHandler(_ => throw new InvalidOperationException("Unexpected network request")));
+        await Assert.ThrowsAsync<IOException>(() => RulesRepository.ReadLimitedAsync(http, url, limit, CancellationToken.None));
+    }
 }

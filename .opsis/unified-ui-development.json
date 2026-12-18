@@ -5,7 +5,9 @@
   "dllSha256": "7dba792bc8721780ef1f405ce485a4e7798d7ae316d3dfbfe58b5049a9c086ab",
   "previousSource": "a6d7d5afab81995e0b13b6293b0faaae29c8d43d",
   "verifiedDevelopmentSource": "d92bce1aa81a3a060d2010fac7d61ecbda8c0f6d",
-  "status": "main-source-upgrade-awaiting-exact-CI",
+  "status": "reconciled-source-awaiting-exact-merge-CI",
   "release": "NOT_APPROVED",
-  "physicalAcceptance": "NOT_TESTED"
+  "physicalAcceptance": "NOT_TESTED",
+  "run": 49213215909,
+  "artifact": 16716909385
 }

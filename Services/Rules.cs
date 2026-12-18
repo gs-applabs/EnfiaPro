@@ -382,7 +382,11 @@ public static class RulesRepository
             var tmp = destination + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try
             {
-                await File.WriteAllBytesAsync(tmp, bytes, deadline.Token);
+                using (var stream = new FileStream(tmp, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    await stream.WriteAsync(bytes, deadline.Token);
+                    stream.Flush(flushToDisk: true);
+                }
                 deadline.Token.ThrowIfCancellationRequested();
                 File.Move(tmp, destination, overwrite: true);
             }
@@ -413,6 +417,7 @@ public static class RulesRepository
     internal const int MaxManifestBytes = 64 * 1024;
     internal static async Task<byte[]> ReadLimitedAsync(HttpClient http, string url, int maxBytes, CancellationToken ct)
     {
+        if (!IsHttpsUrl(url) || maxBytes <= 0) throw new IOException("Invalid download request.");
         using var response = await http.GetAsync(url, HttpCompletionOption.ResponseHeadersRead, ct);
         response.EnsureSuccessStatusCode(); // redirects are not followed by the production handler
         if (response.Content.Headers.ContentLength > maxBytes) throw new IOException("Response too large");
