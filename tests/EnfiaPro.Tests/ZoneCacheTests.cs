@@ -52,4 +52,55 @@ public class ZoneCacheTests
         }
         finally { ZoneService.UserFolderOverride = null; if (Directory.Exists(tmp)) Directory.Delete(tmp,true); }
     }
+
+    [Fact] public void UserWgs84PolygonIgnoresExternalEgsaSchemaAndCustomKeys()
+    {
+        var tmp = Path.Combine(Path.GetTempPath(), "enfia_zone_" + Guid.NewGuid().ToString("N"));
+        ZoneService.UserFolderOverride = Path.Combine(tmp,"user");
+        try
+        {
+            var app = Path.Combine(tmp,"app"); Directory.CreateDirectory(app);
+            File.WriteAllText(Path.Combine(app,"schema.json"), """{"crsDefault":"EGSA87","priceKeys":["TZ_CUSTOM"],"unitKeys":["UNIT_CUSTOM"]}""");
+            var svc = new ZoneService(app);
+            ZoneService.SaveLocalZone(new[] { (478000d,4205000d), (478100d,4205000d), (478100d,4205100d), (478000d,4205100d) },2500,"Δοκιμή");
+            var hit = svc.LookupEgsa87(478050,4205050);
+            Assert.Equal(2500,hit!.Price); Assert.Equal("Δοκιμή",hit.Unit); Assert.True(hit.RequiresReview);
+        }
+        finally { ZoneService.UserFolderOverride = null; if (Directory.Exists(tmp)) Directory.Delete(tmp,true); }
+    }
+
+    [Fact] public void OverlappingLocalPolygonsWithDifferentPricesRequireReview()
+    {
+        var tmp = Path.Combine(Path.GetTempPath(), "enfia_zone_" + Guid.NewGuid().ToString("N"));
+        ZoneService.UserFolderOverride = tmp;
+        try
+        {
+            var ring = new[] { (478000d,4205000d), (478100d,4205000d), (478100d,4205100d), (478000d,4205100d) };
+            ZoneService.SaveLocalZone(ring,2500,"Δοκιμή"); ZoneService.SaveLocalZone(ring,3000,"Δοκιμή");
+            var hit = new ZoneService(Path.Combine(tmp,"app")).LookupEgsa87(478050,4205050);
+            Assert.True(hit!.RequiresReview); Assert.Contains("Επικαλυπτόμενες",hit.Note);
+        }
+        finally { ZoneService.UserFolderOverride = null; if (Directory.Exists(tmp)) Directory.Delete(tmp,true); }
+    }
+
+    [Theory]
+    [InlineData("1500.50",1500.5)]
+    [InlineData("1.500,50",1500.5)]
+    [InlineData("1.500",1500)]
+    public void TextPriceDoesNotMultiplyDecimalValue(string price, double expected)
+    {
+        var tmp = Path.Combine(Path.GetTempPath(), "enfia_zone_" + Guid.NewGuid().ToString("N"));
+        ZoneService.UserFolderOverride = Path.Combine(tmp,"user");
+        try
+        {
+            Directory.CreateDirectory(tmp);
+            var feature = new { type = "Feature", properties = new { price, unit = "A" },
+                geometry = new { type = "Polygon", coordinates = new[] { new[] {
+                    new[] {23.5,37.9},new[] {23.9,37.9},new[] {23.9,38.1},new[] {23.5,38.1},new[] {23.5,37.9}
+                } } } };
+            File.WriteAllText(Path.Combine(tmp,"a.geojson"),System.Text.Json.JsonSerializer.Serialize(new { type = "FeatureCollection", features = new[] {feature} }));
+            Assert.Equal(expected,new ZoneService(tmp).Lookup(23.7,38)!.Price);
+        }
+        finally { ZoneService.UserFolderOverride = null; if (Directory.Exists(tmp)) Directory.Delete(tmp,true); }
+    }
 }

@@ -1,9 +1,13 @@
 using System.Globalization;
 using System.IO;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 namespace EnfiaPro.Services;
 
-public record ZoneHit(double Price, string Kind, string Unit, string File, bool OutOfZoneFallback, string Note);
+public record ZoneHit(double Price, string Kind, string Unit, string File, bool OutOfZoneFallback, string Note)
+{
+    public bool RequiresReview { get; init; }
+}
 
 public class ZoneService
 {
@@ -19,6 +23,7 @@ public class ZoneService
     public static string? UserFolderOverride;   // για δοκιμές
     public static string UserFolder => UserFolderOverride ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "EnfiaPro", "zones");
     public static string LocalFile => Path.Combine(UserFolder, "local_zones.geojson");
+    static bool IsLocal(string file) => Path.GetFullPath(file).Equals(Path.GetFullPath(LocalFile), StringComparison.OrdinalIgnoreCase);
     string[] priceKeys = { "price", "timi_zonis", "zone_price", "tz", "value" };
     string[] unitKeys = { "unit", "dimotiki_enotita", "municipal_unit" };
     double buffer = 25; bool defaultEgsa = false;
@@ -78,7 +83,8 @@ public class ZoneService
         var files = Files.Distinct(StringComparer.OrdinalIgnoreCase).Where(f => string.IsNullOrWhiteSpace(fileHint) ||
             Path.GetFileNameWithoutExtension(f).Contains(fileHint, StringComparison.OrdinalIgnoreCase) ||
             Path.GetFullPath(f).Equals(Path.GetFullPath(LocalFile), StringComparison.OrdinalIgnoreCase)).ToList();
-        ZoneHit? poly = null, street = null; double bestD = double.MaxValue;
+        var polygons = new List<(ZoneHit Hit, bool Local)>();
+        var streets = new List<(ZoneHit Hit, double Distance)>();
         foreach (var f in files)
         {
             foreach (var ft in Load(f))
@@ -86,14 +92,31 @@ public class ZoneService
                 if (lon < ft.MinX - 0.001 || lon > ft.MaxX + 0.001 || lat < ft.MinY - 0.001 || lat > ft.MaxY + 0.001) continue;
                 foreach (var pg in ft.Polys)
                     if (Inside(pg[0], lon, lat) && !pg.Skip(1).Any(h => Inside(h, lon, lat)))
-                        poly = new ZoneHit(ft.Price, "Ζώνη περιοχής", ft.Unit, Path.GetFileName(f), false, Path.GetFullPath(f).Equals(Path.GetFullPath(LocalFile), StringComparison.OrdinalIgnoreCase) ? "Καταχώριση χρήστη — όχι επίσημο όριο ζώνης." : "");
+                        polygons.Add((new ZoneHit(ft.Price, "Ζώνη περιοχής", ft.Unit, Path.GetFileName(f), false,
+                            IsLocal(f) ? "Καταχώριση χρήστη — όχι επίσημο όριο ζώνης." : "") { RequiresReview = IsLocal(f) }, IsLocal(f)));
                 foreach (var ln in ft.Lines)
+                {
+                    double distance = double.MaxValue;
                     for (int i = 0; i + 1 < ln.Length; i++)
-                    { var d = Geo.DistMeters(lon, lat, ln[i], ln[i + 1]); if (d <= buffer && d < bestD) { bestD = d; street = new ZoneHit(ft.Price, "Ζώνη οδού", ft.Unit, Path.GetFileName(f), false, $"απόσταση {d:F0} μ."); } }
+                        distance = Math.Min(distance, Geo.DistMeters(lon, lat, ln[i], ln[i + 1]));
+                    if (distance <= buffer)
+                        streets.Add((new ZoneHit(ft.Price, "Ζώνη οδού", ft.Unit, Path.GetFileName(f), false,
+                            $"απόσταση {distance:F0} μ. — επιβεβαιώστε την πρόσοψη του ακινήτου.") { RequiresReview = true }, distance));
+                }
             }
         }
-        if (street != null) return street;      // η ζώνη οδού υπερισχύει όταν το ακίνητο εφάπτεται
-        if (poly != null) return poly;
+        if (streets.Count > 0)
+        {
+            var street = streets.OrderBy(s => s.Distance).ThenBy(s => s.Hit.File, StringComparer.OrdinalIgnoreCase).ThenBy(s => s.Hit.Price).First().Hit;
+            return streets.Select(s => s.Hit.Price).Distinct().Count() > 1
+                ? street with { Note = street.Note + " Βρέθηκαν διαφορετικές τιμές οδού." } : street;
+        }
+        if (polygons.Count > 0)
+        {
+            var poly = polygons.OrderBy(p => p.Local).ThenBy(p => p.Hit.File, StringComparer.OrdinalIgnoreCase).ThenBy(p => p.Hit.Price).First().Hit;
+            return polygons.Select(p => (p.Hit.Price, p.Hit.Unit)).Distinct().Count() > 1
+                ? poly with { RequiresReview = true, Note = (poly.Note + " Επικαλυπτόμενες ζώνες με διαφορετικά στοιχεία — απαιτείται επιβεβαίωση.").Trim() } : poly;
+        }
         // εκτός ζώνης: χαμηλότερη τιμή της δημοτικής ενότητας (αρχείου)
         // A minimum is only a candidate, and only for a named, matching
         // area. User polygons are never a complete municipal dataset.
@@ -121,13 +144,19 @@ public class ZoneService
         if (cache.TryGetValue(file, out var c) && c.Length == info.Length && c.Modified == info.LastWriteTimeUtc) return c.Features;
         var list = new List<Feat>();
         using var doc = JsonDocument.Parse(File.ReadAllText(file));
-        bool egsa = defaultEgsa; var root = doc.RootElement;
-        if (root.TryGetProperty("crs", out var crs) && crs.ToString().Contains("2100")) egsa = true;
+        bool isLocal = IsLocal(file);
+        bool egsa = !isLocal && defaultEgsa; var root = doc.RootElement;
+        if (!isLocal && root.TryGetProperty("crs", out var crs))
+        {
+            var declared = crs.ToString();
+            if (declared.Contains("2100")) egsa = true;
+            else if (declared.Contains("4326") || declared.Contains("CRS84", StringComparison.OrdinalIgnoreCase)) egsa = false;
+        }
         foreach (var f in root.GetProperty("features").EnumerateArray())
         {
             var ft = new Feat(); var pr = f.GetProperty("properties");
-            foreach (var k in priceKeys) if (Find(pr, k) is JsonElement v) { ft.Price = ParseNum(v); break; }
-            foreach (var k in unitKeys) if (Find(pr, k) is JsonElement u) { ft.Unit = u.ToString(); break; }
+            foreach (var k in isLocal ? new[] { "price" } : priceKeys) if (Find(pr, k) is JsonElement v) { ft.Price = ParseNum(v); break; }
+            foreach (var k in isLocal ? new[] { "unit" } : unitKeys) if (Find(pr, k) is JsonElement u) { ft.Unit = u.ToString(); break; }
             if (!double.IsFinite(ft.Price) || ft.Price <= 0) continue;
             var g = f.GetProperty("geometry"); var coords = g.GetProperty("coordinates");
             switch (g.GetProperty("type").GetString())
@@ -153,8 +182,16 @@ public class ZoneService
     static double ParseNum(JsonElement v)
     {
         if (v.ValueKind == JsonValueKind.Number) return v.GetDouble();
-        var s = v.ToString().Replace(".", "").Replace(',', '.');
-        return double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out var d) ? d : 0;
+        if (v.ValueKind != JsonValueKind.String) return 0;
+        var s = (v.GetString() ?? "").Trim();
+        // Greek grouping/decimal convention, then unambiguous plain dot
+        // decimals. Never strip a dot from a non-grouped decimal such as 1500.50.
+        if (Regex.IsMatch(s, @"^\d{1,3}(?:\.\d{3})+(?:,\d+)?$"))
+            s = s.Replace(".", "").Replace(',', '.');
+        else if (Regex.IsMatch(s, @"^\d+(?:,\d+)?$"))
+            s = s.Replace(',', '.');
+        else if (!Regex.IsMatch(s, @"^\d+\.\d+$")) return 0;
+        return double.TryParse(s, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var d) ? d : 0;
     }
     static (double, double)[] Pts(JsonElement a, bool egsa) => a.EnumerateArray().Select(p =>
     { double x = p[0].GetDouble(), y = p[1].GetDouble(); return egsa ? Geo.Egsa87ToWgs84(x, y) : (x, y); }).ToArray();

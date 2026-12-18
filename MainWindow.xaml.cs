@@ -307,7 +307,7 @@ public partial class MainWindow : Window
         return task.GetAwaiter().GetResult();
     }
 
-    bool ConfirmLocalZone(ZoneHit h) => (Year == DateTime.Now.Year && !h.OutOfZoneFallback && !h.File.Equals("local_zones.geojson", StringComparison.OrdinalIgnoreCase)) ||
+    bool ConfirmLocalZone(ZoneHit h) => (Year == DateTime.Now.Year && !h.RequiresReview && !h.OutOfZoneFallback && !h.File.Equals("local_zones.geojson", StringComparison.OrdinalIgnoreCase)) ||
         Dlg.Show($"Προτεινόμενη τιμή {h.Price:N0} €/τ.μ. ({h.Unit}).\n{h.Note}\nΕπιβεβαιώστε την τιμή από επίσημη πηγή για το έτος {Year} πριν τη χρησιμοποιήσετε.", "Έλεγχος τιμής ζώνης", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
 
     bool ConfirmOnlineZoneValue(OnlineZone z) => !OnlineZoneService.RequiresManualReview(z, Year, DateTime.Now.Year) ||
