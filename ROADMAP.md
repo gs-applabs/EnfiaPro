@@ -145,3 +145,5 @@
 - 18/12/2026 · R4.1 C5: atomic ZIP export without silent omission, preflight all restore paths (including case-insensitive collisions, traversal and reparse points), per-file atomic restore. Existing overwrite confirmation retained. Three regression tests; whole-archive rollback is not claimed.
 
 - 18/12/2026 · R4.1 ULTRA GIGA ENFIA: updater validates direct manifest inputs and isolates concurrent download attempts; numeric rule-version ordering; ZIP restore stages payloads and originals and rolls back applied files on failure, preserving recovery staging if rollback fails. No tax coefficients changed or distribution enabled; CI pending.
+
+- 18/12/2026 · R4.1 B3/B5: shared current and archived E9 export disclosure for unsupported or unknown form years, validates year, and derives historical header only from stored declaration. Historical layout remains unverified until official specimens are obtained; no new tax rules.

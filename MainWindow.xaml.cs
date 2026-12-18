@@ -108,7 +108,7 @@ public partial class MainWindow : Window
                     cfg.RecentFiles.Where(System.IO.File.Exists).ToList(), path => { if (ConfirmDiscard()) OpenFile(path); });
                 Host.Visibility = Visibility.Visible; break;
             case "e9y": PageTitle.Text = "Δηλώσεις Ε9 ανά έτος";
-                Host.Content = new E9YearsView(e9Years, () => props, SetWorking, ReadE9Header, () => OwnerBox.Text.Trim(), () => AfmBox.Text.Trim(), MarkDirty, t => Status.Text = t);
+                Host.Content = new E9YearsView(e9Years, () => props, SetWorking, ReadE9Header, () => OwnerBox.Text.Trim(), () => AfmBox.Text.Trim(), MarkDirty, t => Status.Text = t, rules);
                 Host.Visibility = Visibility.Visible; break;
             case "enfia": PageTitle.Text = "Υπολογισμός ΕΝΦΙΑ"; PageEnfia.Visibility = Visibility.Visible; if (props.Count > 0) Calc_Click(this, new RoutedEventArgs());
                 else Output.Text = "Δεν υπάρχουν ακίνητα.\n\n• Πατήστε «＋ Ακίνητο» στη σελίδα Ακίνητα (Ε9) για χειροκίνητη καταχώριση,\n• ή σύρετε εδώ ένα αρχείο .enfia / τοπογραφικό (.csv/.txt),\n• ή εισαγάγετε δήλωση Ε9 από Excel (σελίδα «Ε9 ανά έτος»).\n\nΟ ΕΝΦΙΑ υπολογίζεται αυτόματα μόλις υπάρχουν ακίνητα. Ctrl+K: αναζήτηση οποιασδήποτε εντολής."; break;
@@ -376,12 +376,13 @@ public partial class MainWindow : Window
     /// Έλεγχος εκδοχής εντύπου Ε9 ανά έτος: για έτη πριν το 2023 η διάταξη του εντύπου ήταν διαφορετική από αυτή που εξάγει η εφαρμογή.
     bool ConfirmE9FormYear(string yearText)
     {
-        if (!int.TryParse(yearText, out var y)) return true;
-        var f = rules.E9Forms.FirstOrDefault(x => y >= x.FromYear && y <= x.ToYear);
-        var lw = new E9AuditService(rules).LegacyFormWarnings(props, y);
-        if (f == null || f.Implemented) return true;
-        if (lw.Count > 0) return Dlg.Show($"Έτος Ε9 {y}: {f.Note}{Environment.NewLine}{Environment.NewLine}Κωδικοί που δεν υπάρχουν στο έντυπο του έτους:{Environment.NewLine}• " + string.Join(Environment.NewLine + "• ", lw.Take(8)) + $"{Environment.NewLine}{Environment.NewLine}Να γίνει εξαγωγή/εκτύπωση παρ' όλα αυτά;", "ΕΝΦΙΑ Pro", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
-        return Dlg.Show($"Έτος Ε9 {y}: {f.Note}{Environment.NewLine}{Environment.NewLine}Να γίνει εξαγωγή/εκτύπωση παρ' όλα αυτά με τη διάταξη της Α.1035/2023;", "ΕΝΦΙΑ Pro", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
+        if (!E9YearsView.TryDeclarationYear(yearText, out var y))
+        {
+            Dlg.Show("Μη έγκυρο έτος δήλωσης Ε9. Δεν έγινε εξαγωγή.", "ΕΝΦΙΑ Pro", MessageBoxButton.OK, MessageBoxImage.Warning);
+            return false;
+        }
+        var notice = E9ExportPolicy.Warning(rules, props, y);
+        return notice is null || Dlg.Show(notice, "ΕΝΦΙΑ Pro", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
     }
 
     void E9_Click(object s, RoutedEventArgs e)

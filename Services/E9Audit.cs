@@ -164,3 +164,27 @@ public class E9AuditService
         return w;
     }
 }
+
+/// <summary>One historical-form disclosure for both live and archived E9 exports.</summary>
+public static class E9ExportPolicy
+{
+    public static string? Warning(Rules rules, IEnumerable<PropertyItem> properties, int year)
+    {
+        var form = rules.E9Forms.FirstOrDefault(x => year >= x.FromYear && year <= x.ToYear);
+        var warnings = new E9AuditService(rules).LegacyFormWarnings(properties, year);
+        if (form?.Implemented == true && warnings.Count == 0) return null;
+        var note = form == null ? "Δεν υπάρχει τεκμηριωμένο υπόδειγμα για αυτό το έτος." : form.Note;
+        var extra = warnings.Count == 0 ? "" : Environment.NewLine + "• " + string.Join(Environment.NewLine + "• ", warnings.Take(8)) +
+            (warnings.Count > 8 ? Environment.NewLine + $"… και {warnings.Count - 8} επιπλέον προειδοποιήσεις." : "");
+        return $"Έτος Ε9 {year}: {note}{extra}{Environment.NewLine}{Environment.NewLine}Η εξαγωγή χρησιμοποιεί τη διαθέσιμη διάταξη Α.1035/2023, όχι πιστοποιημένο ιστορικό έντυπο ή αρχείο υποβολής. Συνέχεια;";
+    }
+
+    // Only metadata actually stored in the snapshot; do not borrow representative,
+    // tax office or legal details from the current working declaration.
+    public static E9Header SnapshotHeader(E9Declaration d) => new()
+    {
+        Year = d.Year.ToString(System.Globalization.CultureInfo.InvariantCulture),
+        Kind = d.Kind, DeclarationNumber = d.Number,
+        Name = d.Name, Patronymic = d.Patronymic, Notes = d.Notes
+    };
+}

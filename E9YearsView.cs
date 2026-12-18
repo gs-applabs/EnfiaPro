@@ -34,14 +34,15 @@ public class E9YearsView : UserControl
     readonly ObservableCollection<E9Declaration> years;
     readonly Func<IList<PropertyItem>> getWork; readonly Action<IEnumerable<PropertyItem>, bool> setWork; readonly Func<E9Header> getHeader;
     readonly Func<string> owner, afm; readonly Action dirty; readonly Action<string> status;
+    readonly Rules? exportRules;
     readonly ComboBox list = new() { MinWidth = 260, Margin = new Thickness(0, 0, 10, 4) };
     readonly DataGrid grid = new() { AutoGenerateColumns = false, IsReadOnly = true, SelectionMode = DataGridSelectionMode.Extended, CanUserAddRows = false };
     readonly TextBlock info = new() { TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) };
 
     public E9YearsView(ObservableCollection<E9Declaration> years, Func<IList<PropertyItem>> getWork, Action<IEnumerable<PropertyItem>, bool> setWork, Func<E9Header> getHeader,
-                       Func<string> owner, Func<string> afm, Action dirty, Action<string> status)
+                       Func<string> owner, Func<string> afm, Action dirty, Action<string> status, Rules? exportRules = null)
     {
-        this.years = years; this.getWork = getWork; this.setWork = setWork; this.getHeader = getHeader; this.owner = owner; this.afm = afm; this.dirty = dirty; this.status = status;
+        this.years = years; this.getWork = getWork; this.setWork = setWork; this.getHeader = getHeader; this.owner = owner; this.afm = afm; this.dirty = dirty; this.status = status; this.exportRules = exportRules;
         var root = new Grid { Margin = new Thickness(0) }; root.ColumnDefinitions.Add(new ColumnDefinition());
 
         System.Windows.Automation.AutomationProperties.SetName(list, "Επιλογή έτους δήλωσης Ε9");
@@ -353,9 +354,17 @@ public class E9YearsView : UserControl
     void Export_Click(object s, RoutedEventArgs e)
     {
         var d = Sel; if (d == null) { Warn("Επιλέξτε έτος."); return; }
-        var dlg = new SaveFileDialog { Filter = "Excel (*.xlsx)|*.xlsx", FileName = $"E9_{d.Year}_{(d.Afm == "" ? "draft" : d.Afm)}.xlsx" }; if (dlg.ShowDialog() != true) return;
-        var h = getHeader(); h.Year = d.Year.ToString(); h.Kind = d.Kind; if (d.Name != "") h.Name = d.Name; if (d.Patronymic != "") h.Patronymic = d.Patronymic;
-        try { E9Excel.Export(dlg.FileName, d.Properties, d.Surname, d.Afm, h); status($"Εξήχθη το Ε9 {d.Year}: {dlg.FileName}"); }
+        if (!TryDeclarationYear(d.Year.ToString(System.Globalization.CultureInfo.InvariantCulture), out _)) { Warn("Μη έγκυρο έτος δήλωσης."); return; }
+        try
+        {
+            var notice = E9ExportPolicy.Warning(exportRules ?? RulesRepository.Load(), d.Properties, d.Year);
+            if (notice is not null && Dlg.Show(notice, "ΕΝΦΙΑ Pro", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
+            var dlg = new SaveFileDialog { Filter = "Excel (*.xlsx)|*.xlsx", FileName = $"E9_{d.Year}.xlsx" };
+            if (dlg.ShowDialog() != true) return;
+            var h = E9ExportPolicy.SnapshotHeader(d);
+            E9Excel.Export(dlg.FileName, d.Properties, d.Surname, d.Afm, h);
+            status($"Εξήχθη το Ε9 {d.Year}: {dlg.FileName} (τοπικό υπόδειγμα, όχι αρχείο υποβολής).");
+        }
         catch (Exception ex) { Warn("Αδυναμία εξαγωγής: " + ex.Message); }
     }
 
