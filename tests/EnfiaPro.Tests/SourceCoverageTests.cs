@@ -82,11 +82,13 @@ public class SourceCoverageTests
     [Fact] public void HistoricalE9ReferencesAreNotCertifiedOriginals()
     {
         var entries = EnfiaPro.Services.OfflineSources.List().Where(d => d.Kind == "reference").ToArray();
-        Assert.Equal(4, entries.Length);
+        Assert.Equal(11, entries.Length);
         Assert.All(entries, d => { Assert.Empty(d.Pdf); Assert.StartsWith("https://", d.Source); });
         var docs = new EnfiaPro.Services.DocLibrary().List().Where(d => d.BuiltIn && d.Kind == "reference").ToArray();
-        Assert.Equal(4, docs.Length);
+        Assert.Equal(11, docs.Length);
         Assert.All(docs, d => { Assert.False(d.Verified); Assert.False(d.HasPdf); Assert.False(d.CanDraftRules); Assert.False(d.CanMarkVerified); });
         Assert.DoesNotContain(Index(false), d => entries.Any(e => e.File == d.File));
+        foreach (var year in Enumerable.Range(2005, 10))
+            Assert.Contains(entries, e => e.Title.Contains($"έτους {year}", StringComparison.Ordinal) || e.Title.Contains($"Ε9 έτους {year}", StringComparison.Ordinal));
     }
 }
