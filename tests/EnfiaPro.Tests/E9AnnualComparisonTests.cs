@@ -6,6 +6,21 @@ public class E9AnnualComparisonTests
 {
     static E9Declaration D(int year, params PropertyItem[] rows) => new() { Year=year, Afm="123456789", Properties=rows.ToList() };
     static PropertyItem P(string id, double area=100) => new() { Atak=id, Kind=PropKind.Field, Area=area, FieldAreaType="10" };
+    [Theory]
+    [InlineData("1991", true)]
+    [InlineData("2099", true)]
+    [InlineData("2026", true)]
+    [InlineData("1990", false)]
+    [InlineData("2100", false)]
+    [InlineData("0", false)]
+    [InlineData("+2026", false)]
+    [InlineData("2026.5", false)]
+    [InlineData("", false)]
+    [InlineData(null, false)]
+    public void DeclarationYearUsesSameBoundedInputPolicyForImportAndSnapshot(string? input, bool valid)
+    {
+        Assert.Equal(valid, E9YearsView.TryDeclarationYear(input, out _));
+    }
     [Fact] public void ReportsRealFieldChangesAndUnmatchedRowsWithoutMutation()
     {
         var old=P("A"); var next=P("A"); next.FieldIrrigated=true; next.ChangeCode="2";
