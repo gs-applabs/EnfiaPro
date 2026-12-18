@@ -301,7 +301,21 @@ public class EnfiaYearTests
         decimal Supp(int y) => Run(y, 100000, h: new HouseholdInfo { EntityKind = 1 }).AdditionalTax;
         Assert.Equal(500m, Supp(2015)); Assert.Equal(550m, Supp(2016)); Assert.Equal(550m, Supp(2024));
     }
-    [Fact] public void Year2013_NotSupported_Warns() => Assert.Contains(Run(2013, 100000).Warnings, w => w.Contains("2014"));
+    [Theory]
+    [InlineData(2013)]
+    [InlineData(2009)]
+    [InlineData(0)]
+    [InlineData(10000)]
+    public void UnsupportedEnfiaYearDoesNotReturnTax(int year)
+    {
+        var e = Assert.Throws<InvalidOperationException>(() => Run(year, 100000));
+        Assert.Contains("2014", e.Message);
+    }
+    [Fact] public void BeyondObjectiveValueCoverageShowsProjectionWarning()
+    {
+        var r = Run(T.Rules().ObjectiveValues.ValidUntilYear + 1, 100000);
+        Assert.Contains(r.Warnings, w => w.Contains("Ενδεικτική προβολή"));
+    }
     [Fact] public void EveryYear_2014_2026_Computes()
     {
         for (int y = 2014; y <= 2026; y++) { var r = Run(y, 250000); Assert.True(r.Final > 0m, $"έτος {y}"); Assert.Contains(r.Warnings, w => y < 2026 ? w.Contains("ν.4223/2013") : true); }

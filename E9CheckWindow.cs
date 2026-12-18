@@ -109,7 +109,7 @@ public class E9CheckWindow : Window
 
         // 3. ΕΝΦΙΑ
         sb.AppendLine().AppendLine($"3. ΕΝΦΙΑ {taxYear}");
-        decimal enfia = 0m;
+        decimal? enfia = null;
         try
         {
             var r = new EnfiaCalculator(rules).Calculate(props, taxYear, household); enfia = r.Final;
@@ -121,11 +121,17 @@ public class E9CheckWindow : Window
 
         // 4. Πρόστιμα και τόκοι
         sb.AppendLine().AppendLine("4. ΠΡΟΣΤΙΜΑ ΚΑΙ ΤΟΚΟΙ (ΚΦΔ ν.5104/2024, ΚΦΠ ν.5219/2025)");
+        if (!enfia.HasValue)
+        {
+            sb.AppendLine("  Δεν υπολογίζονται πρόστιμα και τόκοι όταν ο βασικός υπολογισμός ΕΝΦΙΑ δεν είναι διαθέσιμος. Δεν χρησιμοποιείται πλασματικός μηδενικός φόρος.");
+            tOut.Text = sb.ToString();
+            return;
+        }
         int cy = (int)D(tChangeYear.Text); if (cy < 2000) cy = taxYear - 1;
         var unpaid = D(tUnpaid.Text) > 0 ? D(tUnpaid.Text) : 0m;
         var inp = new PenaltyInput
         {
-            ChangeYear = cy, SubmittedOn = Dt(tSubmitted.Text), Inaccurate = cInacc.IsChecked == true, TaxDifference = D(tDiff.Text), TaxPerDeclaration = enfia,
+            ChangeYear = cy, SubmittedOn = Dt(tSubmitted.Text), Inaccurate = cInacc.IsChecked == true, TaxDifference = D(tDiff.Text), TaxPerDeclaration = enfia.Value,
             YearsWithSameChanges = Math.Max(1, (int)D(tYears.Text)), EnfiaIssuedOn = Dt(tIssued.Text), PaidOn = Dt(tPaid.Text), UnpaidTax = unpaid
         };
         var pr = audit.Penalties(inp);

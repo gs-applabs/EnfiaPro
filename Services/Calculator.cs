@@ -68,10 +68,13 @@ public class EnfiaCalculator
 
     public EnfiaResult Calculate(IEnumerable<PropertyItem> props, int taxYear, HouseholdInfo? household = null)
     {
+        if (taxYear < R.EnfiaValidFromYear || taxYear > 9999)
+            throw new InvalidOperationException($"Το έτος {taxYear} δεν υποστηρίζεται για υπολογισμό ΕΝΦΙΑ. Επιτρεπτή αρχή {R.EnfiaValidFromYear}. " + R.EnfiaYearNote);
         var warn = new List<string>(); var items = new List<PropertyResult>();
         var era = R.EraFor(taxYear); var baseTable = era?.BaseTaxBuildings ?? R.BaseTaxBuildings; var landTable = era?.LandBase ?? R.LandBase;
-        if (taxYear < R.EnfiaValidFromYear) { warn.Add($"⚠ Έτος {taxYear}: " + R.EnfiaYearNote); era = R.EnfiaEras.OrderBy(e => e.FromYear).FirstOrDefault(); baseTable = era?.BaseTaxBuildings ?? baseTable; landTable = era?.LandBase ?? landTable; }
-        else if (era != null) warn.Add($"ΕΝΦΙΑ {taxYear}: εφαρμόστηκε ο ν.4223/2013 όπως ίσχυε το έτος αυτό ({era.Law}). {era.Note} Απαλλαγές περιοχών/καταστροφών και διατηρητέα/μνημεία: από τη φόρμα ακινήτου (οι προϋποθέσεις δεν ελέγχονται).");
+        if (taxYear > R.ObjectiveValues.ValidUntilYear)
+            warn.Add($"Ενδεικτική προβολή για το έτος {taxYear}: η βάση αντικειμενικών αξιών δηλώνει κάλυψη έως {R.ObjectiveValues.ValidUntilYear}. Ελέγξτε την ισχύ όλων των παραμέτρων για το ζητούμενο έτος.");
+        if (era != null) warn.Add($"ΕΝΦΙΑ {taxYear}: εφαρμόστηκε ο ν.4223/2013 όπως ίσχυε το έτος αυτό ({era.Law}). {era.Note} Απαλλαγές περιοχών/καταστροφών και διατηρητέα/μνημεία: από τη φόρμα ακινήτου (οι προϋποθέσεις δεν ελέγχονται).");
         else if (taxYear < 2026) warn.Add($"ΕΝΦΙΑ {taxYear}: εφαρμόστηκε ο ν.4223/2013 όπως ισχύει από το 2022 (ν.4916/2022 άρθρα 42–46)· οι κανόνες ταυτίζονται με του ΚΦΠ εκτός από: ασφάλιση κατοικιών (2024: 10%, από 2025: 20%/10%)" + (taxYear <= 2024 ? " και, για 2022–2024, μεταβατική κατάταξη ζωνών 2→1 και 3→2 (υπολογίζεται μόνο αν τη δηλώσετε στο ακίνητο)" : "") + ". Απαλλαγές περιοχών/καταστροφών και διατηρητέων: από τη φόρμα ακινήτου.");
         if (taxYear >= 2027) warn.Add("ΕΝΦΙΑ 2027 και εφεξής (ν.5313/2026 άρθρο 128, Α΄102/2026): για τον προσδιορισμό του φόρου λαμβάνεται η πραγματική κατάσταση του ακινήτου – αν η πραγματική επιφάνεια υπερβαίνει την οριστική κτηματολογική εγγραφή/τίτλο/άδεια ή άλλαξε η χρήση, ισχύει η πραγματική· αν είναι μικρότερη και υπάρχει Ηλεκτρονική Ταυτότητα Κτηρίου, ισχύει η πραγματική. Εισάγετε την πραγματική επιφάνεια.");
         if (R.LandBaseVerify && props.Any(p => p.Kind == PropKind.Land))

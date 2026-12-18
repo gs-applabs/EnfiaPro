@@ -39,7 +39,7 @@ public class TransactionTaxService
         if (date != null && DateTime.TryParse(t.RateFromDate, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var rf) && date < rf)
         {
             rateEra = t.RateEras.FirstOrDefault(e => date.Value.Date >= DateTime.Parse(e.From, System.Globalization.CultureInfo.InvariantCulture) && date.Value.Date <= DateTime.Parse(e.To, System.Globalization.CultureInfo.InvariantCulture));
-            if (rateEra == null) throw new InvalidOperationException($"ΦΜΑ για σύμβαση {date:dd/MM/yyyy}: δεν υπάρχουν συντελεστές πριν από 14.10.1980 στη βάση – δεν εφαρμόζεται ο σημερινός συντελεστής.");
+            if (rateEra == null) throw new InvalidOperationException($"ΦΜΑ για σύμβαση {date:dd/MM/yyyy}: δεν υπάρχει καταχωρισμένη κλίμακα για τη συγκεκριμένη ημερομηνία – δεν εφαρμόζεται ο σημερινός συντελεστής.");
         }
         if (date != null && DateTime.TryParse(t.FromDate, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var fd) && date < fd) notes.Add($"⚠ Σύμβαση {date:dd/MM/yyyy}: " + t.DateNote);
         decimal basis = Math.Max(price, objective);   // sale: max(price,objective) / auction: max(award,objective) (μη επαληθευμένο)
