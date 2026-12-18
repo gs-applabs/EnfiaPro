@@ -123,4 +123,95 @@ public class UserDataTests
         }
         finally { UserData.FolderOverride = null; try { Directory.Delete(b, true); } catch { } File.Delete(zip); }
     }
+
+    [Fact]
+    public void InterruptedRestoreRecoversReplacedAndNewFilesButNotUnattempted()
+    {
+        var root = Tmp(); var stage = UserData.RestoreStage(root);
+        try
+        {
+            UserData.FolderOverride = root;
+            Directory.CreateDirectory(root); Directory.CreateDirectory(stage);
+            File.WriteAllText(Path.Combine(root, "first.txt"), "new");
+            File.WriteAllText(Path.Combine(root, "created.txt"), "new");
+            File.WriteAllText(Path.Combine(root, "untouched.txt"), "current");
+            File.WriteAllText(Path.Combine(stage, "0.old"), "old");
+            File.WriteAllText(Path.Combine(stage, "2.old"), "previous");
+            File.WriteAllText(Path.Combine(stage, "journal.json"), System.Text.Json.JsonSerializer.Serialize(new[]
+            {
+                new UserData.RestoreEntry("first.txt", true),
+                new UserData.RestoreEntry("created.txt", false),
+                new UserData.RestoreEntry("untouched.txt", true)
+            }));
+            File.WriteAllText(Path.Combine(stage, "0.intent"), "1");
+            File.WriteAllText(Path.Combine(stage, "1.intent"), "1");
+            UserData.RecoverPendingRestore();
+            UserData.RecoverPendingRestore();
+            Assert.Equal("old", File.ReadAllText(Path.Combine(root, "first.txt")));
+            Assert.False(File.Exists(Path.Combine(root, "created.txt")));
+            Assert.Equal("current", File.ReadAllText(Path.Combine(root, "untouched.txt")));
+            Assert.False(Directory.Exists(stage));
+        }
+        finally { UserData.FolderOverride = null; if (Directory.Exists(root)) Directory.Delete(root, true); if (Directory.Exists(stage)) Directory.Delete(stage, true); }
+    }
+
+    [Fact]
+    public void CommittedRestoreIsNotRolledBackOnRestart()
+    {
+        var root = Tmp(); var stage = UserData.RestoreStage(root);
+        try
+        {
+            UserData.FolderOverride = root;
+            Directory.CreateDirectory(root); Directory.CreateDirectory(stage);
+            File.WriteAllText(Path.Combine(root, "first.txt"), "new");
+            File.WriteAllText(Path.Combine(stage, "0.old"), "old");
+            File.WriteAllText(Path.Combine(stage, "journal.json"), System.Text.Json.JsonSerializer.Serialize(new[] { new UserData.RestoreEntry("first.txt", true) }));
+            File.WriteAllText(Path.Combine(stage, "0.intent"), "1");
+            File.WriteAllText(Path.Combine(stage, "committed"), "1");
+            UserData.RecoverPendingRestore();
+            Assert.Equal("new", File.ReadAllText(Path.Combine(root, "first.txt")));
+            Assert.False(Directory.Exists(stage));
+        }
+        finally { UserData.FolderOverride = null; if (Directory.Exists(root)) Directory.Delete(root, true); if (Directory.Exists(stage)) Directory.Delete(stage, true); }
+    }
+
+    [Fact]
+    public void MissingOriginalFailsClosedBeforeChangingAnyDestination()
+    {
+        var root = Tmp(); var stage = UserData.RestoreStage(root);
+        try
+        {
+            UserData.FolderOverride = root;
+            Directory.CreateDirectory(root); Directory.CreateDirectory(stage);
+            File.WriteAllText(Path.Combine(root, "first.txt"), "new");
+            File.WriteAllText(Path.Combine(root, "second.txt"), "new2");
+            File.WriteAllText(Path.Combine(stage, "1.old"), "old2");
+            File.WriteAllText(Path.Combine(stage, "journal.json"), System.Text.Json.JsonSerializer.Serialize(new[]
+            {
+                new UserData.RestoreEntry("first.txt", true), new UserData.RestoreEntry("second.txt", true)
+            }));
+            File.WriteAllText(Path.Combine(stage, "0.intent"), "1");
+            File.WriteAllText(Path.Combine(stage, "1.intent"), "1");
+            Assert.Throws<InvalidDataException>(() => UserData.RecoverPendingRestore());
+            Assert.Equal("new", File.ReadAllText(Path.Combine(root, "first.txt")));
+            Assert.Equal("new2", File.ReadAllText(Path.Combine(root, "second.txt")));
+            Assert.True(Directory.Exists(stage));
+        }
+        finally { UserData.FolderOverride = null; if (Directory.Exists(root)) Directory.Delete(root, true); if (Directory.Exists(stage)) Directory.Delete(stage, true); }
+    }
+
+    [Fact]
+    public void RecoveryRejectsTraversalInJournal()
+    {
+        var root = Tmp(); var stage = UserData.RestoreStage(root);
+        try
+        {
+            UserData.FolderOverride = root; Directory.CreateDirectory(stage);
+            File.WriteAllText(Path.Combine(stage, "journal.json"), System.Text.Json.JsonSerializer.Serialize(new[] { new UserData.RestoreEntry("../outside.txt", false) }));
+            File.WriteAllText(Path.Combine(stage, "0.intent"), "1");
+            Assert.Throws<InvalidOperationException>(() => UserData.RecoverPendingRestore());
+            Assert.True(Directory.Exists(stage));
+        }
+        finally { UserData.FolderOverride = null; if (Directory.Exists(root)) Directory.Delete(root, true); if (Directory.Exists(stage)) Directory.Delete(stage, true); }
+    }
 }

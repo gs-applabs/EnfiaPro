@@ -7,6 +7,14 @@ public partial class App : Application
 {
     protected override void OnStartup(StartupEventArgs e)
     {
+        try { UserData.RecoverPendingRestore(); }
+        catch (Exception ex)
+        {
+            MessageBox.Show("Δεν ολοκληρώθηκε η ανάκτηση δεδομένων. Η εφαρμογή δεν θα ανοίξει για να προστατευθούν τα αρχεία.\n\n" + ex.Message,
+                "ΕΝΦΙΑ Pro — Ανάκτηση", MessageBoxButton.OK, MessageBoxImage.Error);
+            Shutdown(1);
+            return;
+        }
         ThemeService.Apply(AppSettings.Load());
         SystemEvents.UserPreferenceChanged += (_, _) => Dispatcher.Invoke(() =>
         { var c = AppSettings.Load(); if (c.Theme == "System") ThemeService.Apply(c); });
@@ -16,7 +24,7 @@ public partial class App : Application
         // κανένα απρόβλεπτο σφάλμα δεν πρέπει να κλείνει την εφαρμογή: εμφανίζεται μήνυμα και η εργασία συνεχίζεται
         DispatcherUnhandledException += (_, args) =>
         {
-            try { Dlg.Show("Παρουσιάστηκε απρόσμενο σφάλμα: " + args.Exception.Message + Environment.NewLine + Environment.NewLine + "Η εργασία σας δεν χάθηκε· αποθηκεύστε και αναφέρετε το σφάλμα (Πληροφορίες → έκδοση " + AppSettings.Version + ").", "ΕΝΦΙΑ Pro", MessageBoxButton.OK, MessageBoxImage.Warning); } catch { }
+            try { Dlg.Show("Παρουσιάστηκε απρόσμενο σφάλμα: " + args.Exception.Message + Environment.NewLine + Environment.NewLine + "Ελέγξτε την εργασία σας, αποθηκεύστε εάν είναι ασφαλές και αναφέρετε το σφάλμα (Πληροφορίες → έκδοση " + AppSettings.Version + ").", "ΕΝΦΙΑ Pro", MessageBoxButton.OK, MessageBoxImage.Warning); } catch { }
             args.Handled = true;
         };
         // χωρίς παράθυρο: «EnfiaPro.exe --ai-package» ελέγχει νέους νόμους και φτιάχνει πακέτο ανάλυσης για το Claude (το χρησιμοποιεί το EnfiaPro-AI-Update.bat)

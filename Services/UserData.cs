@@ -1,5 +1,9 @@
 using System.IO;
 using System.IO.Compression;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Threading;
 namespace EnfiaPro.Services;
 
 /// Αντίγραφο ασφαλείας / μεταφορά των δεδομένων χρήστη (%APPDATA%\EnfiaPro): ρυθμίσεις, βιβλιοθήκη εγγράφων (OCR/διορθώσεις), cache ζωνών, κατάσταση ελέγχου νόμων, σχέδια κανόνων, αυτόματη αποθήκευση.
@@ -10,6 +14,117 @@ public static class UserData
     public static string Folder => FolderOverride ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "EnfiaPro");
 
     private const string Marker = "_ENFIAPRO_BACKUP.txt";
+    private const string JournalName = "journal.json";
+    private const string CommittedName = "committed";
+    internal sealed record RestoreEntry(string RelativePath, bool HadOriginal);
+
+    private static string Root => Path.TrimEndingDirectorySeparator(Path.GetFullPath(Folder));
+    internal static string RestoreStage(string root) => root + ".restore-pending";
+
+    // Serialize backup operations across processes in the current Windows session.
+    private sealed class RestoreLease : IDisposable
+    {
+        private readonly Mutex mutex;
+        internal RestoreLease(string root)
+        {
+            var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(root.ToUpperInvariant())));
+            mutex = new Mutex(false, "EnfiaPro-UserData-" + key);
+            try
+            {
+                try { if (!mutex.WaitOne(0)) throw new IOException("Εκτελείται άλλη εργασία αντιγράφου ασφαλείας."); }
+                catch (AbandonedMutexException) { } // Ownership was granted; inspect persistent journal.
+            }
+            catch { mutex.Dispose(); throw; }
+        }
+        public void Dispose() { mutex.ReleaseMutex(); mutex.Dispose(); }
+    }
+
+    private static void CopyDurable(string source, string destination) =>
+        AtomicLocalFile.Write(destination, stream => { using var input = File.OpenRead(source); input.CopyTo(stream); });
+
+    private static string ValidateRelative(string root, string name, bool directory = false)
+    {
+        var normalized = name.Replace('\\', '/');
+        var parts = (directory ? normalized[..^1] : normalized).Split('/');
+        if (parts.Any(p => p.Length == 0 || p is "." or ".." || p.EndsWith('.') || p.EndsWith(' ') ||
+            p.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || IsDevice(p)))
+            throw new InvalidOperationException("Μη ασφαλής διαδρομή στο αντίγραφο: " + name);
+        var dest = Path.GetFullPath(Path.Combine(root, Path.Combine(parts)));
+        if (!Inside(root, dest)) throw new InvalidOperationException("Μη ασφαλής διαδρομή στο αντίγραφο: " + name);
+        var current = root;
+        RejectReparse(current);
+        foreach (var part in parts) { current = Path.Combine(current, part); RejectReparse(current); }
+        return dest;
+    }
+
+    private static void RetireStage(string stage)
+    {
+        // Rename before recursive deletion: an interrupted cleanup cannot leave a
+        // partially deleted journal looking like a pending transaction.
+        var retired = stage + ".retired-" + Guid.NewGuid().ToString("N");
+        Directory.Move(stage, retired);
+        try { Directory.Delete(retired, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+    }
+
+    private static bool SameFile(string a, string b)
+    {
+        if (!File.Exists(a)) return false;
+        using var left = File.OpenRead(a);
+        using var right = File.OpenRead(b);
+        return left.Length == right.Length && SHA256.HashData(left).SequenceEqual(SHA256.HashData(right));
+    }
+
+    // Recovery is called before the application reads user settings, and before
+    // any further backup operation. An unreadable journal fails closed.
+    public static void RecoverPendingRestore()
+    {
+        var root = Root;
+        using var lease = new RestoreLease(root);
+        RecoverStage(root);
+    }
+
+    private static void RecoverStage(string root)
+    {
+        var stage = RestoreStage(root);
+        RejectReparse(root);
+        RejectReparse(stage);
+        if (!Directory.Exists(stage)) return;
+        // Never follow a junction/symlink during recovery or retirement.
+        foreach (var _ in SafeFiles(stage)) { }
+        var journal = Path.Combine(stage, JournalName);
+        if (File.Exists(Path.Combine(stage, CommittedName))) { RetireStage(stage); return; }
+        if (!File.Exists(journal))
+        {
+            // No live write can precede a published journal. Unexpected intent
+            // markers without a journal mean corruption, not an empty transaction.
+            if (Directory.EnumerateFiles(stage, "*.intent").Any())
+                throw new InvalidDataException("Λείπει το ημερολόγιο επαναφοράς: " + stage);
+            RetireStage(stage); return;
+        }
+        var entries = JsonSerializer.Deserialize<RestoreEntry[]>(File.ReadAllText(journal))
+            ?? throw new InvalidDataException("Μη έγκυρο ημερολόγιο επαναφοράς.");
+        var destinations = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        var actions = new List<(string Destination, string? Original)>();
+        for (int i = 0; i < entries.Length; i++)
+        {
+            var entry = entries[i];
+            var dest = ValidateRelative(root, entry.RelativePath);
+            if (!destinations.Add(dest) || Directory.Exists(dest))
+                throw new InvalidDataException("Σύγκρουση στο ημερολόγιο επαναφοράς.");
+            if (!File.Exists(Path.Combine(stage, i + ".intent"))) continue;
+            var original = entry.HadOriginal ? Path.Combine(stage, i + ".old") : null;
+            if (original != null && !File.Exists(original))
+                throw new InvalidDataException("Λείπει πρωτότυπο αρχείο επαναφοράς: " + original);
+            actions.Add((dest, original));
+        }
+        // Intent is durable before each replacement; replay is idempotent.
+        foreach (var (dest, original) in actions.AsEnumerable().Reverse())
+        {
+            if (original == null) File.Delete(dest);
+            else if (!SameFile(dest, original)) CopyDurable(original, dest);
+        }
+        RetireStage(stage);
+    }
 
     private static bool Inside(string root, string path) =>
         path.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
@@ -35,7 +150,9 @@ public static class UserData
     /// Δημιουργεί ZIP χωρίς να διαγράφει το προηγούμενο αντίγραφο αν αποτύχει η εξαγωγή.
     public static int Export(string zipPath)
     {
-        var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Folder));
+        var root = Root;
+        using var lease = new RestoreLease(root);
+        RecoverStage(root);
         var target = Path.GetFullPath(zipPath);
         if (!Directory.Exists(root)) throw new InvalidOperationException("Δεν υπάρχουν δεδομένα χρήστη για αντίγραφο.");
         if (Inside(root, target) || string.Equals(root, target, StringComparison.OrdinalIgnoreCase))
@@ -57,7 +174,9 @@ public static class UserData
     /// Ελέγχει όλες τις διαδρομές πριν αλλάξει οποιοδήποτε αρχείο· κάθε εγγραφή αντικαθίσταται ατομικά.
     public static (int Written, int Skipped) Import(string zipPath, bool overwrite)
     {
-        var root = Path.TrimEndingDirectorySeparator(Path.GetFullPath(Folder));
+        var root = Root;
+        using var lease = new RestoreLease(root);
+        RecoverStage(root);
         RejectReparse(root);
         using var z = ZipFile.OpenRead(zipPath);
         if (z.Entries.Count(e => e.FullName == Marker) != 1)
@@ -69,14 +188,9 @@ public static class UserData
             if (e.FullName == Marker) continue;
             var name = e.FullName.Replace('\\', '/');
             var isDirectory = name.EndsWith('/');
-            var parts = (isDirectory ? name[..^1] : name).Split('/');
-            if (parts.Any(p => p.Length == 0 || p is "." or ".." || p.EndsWith('.') || p.EndsWith(' ') ||
-                p.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0 || IsDevice(p)))
-                throw new InvalidOperationException("Μη ασφαλής διαδρομή στο αντίγραφο: " + e.FullName);
-            var dest = Path.GetFullPath(Path.Combine(root, Path.Combine(parts)));
-            if (!Inside(root, dest)) throw new InvalidOperationException("Μη ασφαλής διαδρομή στο αντίγραφο: " + e.FullName);
-            var current = root;
-            foreach (var part in parts) { current = Path.Combine(current, part); RejectReparse(current); }
+            var dest = ValidateRelative(root, name, isDirectory);
+            if (string.Equals(dest, Path.Combine(root, Marker), StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("Δεσμευμένο όνομα αρχείου στο αντίγραφο: " + e.FullName);
             if (isDirectory) continue;
             if (Directory.Exists(dest) || !paths.Add(dest) || string.Equals(dest, Path.GetFullPath(zipPath), StringComparison.OrdinalIgnoreCase))
                 throw new InvalidOperationException("Σύγκρουση διαδρομής στο αντίγραφο: " + e.FullName);
@@ -87,69 +201,58 @@ public static class UserData
                 if (paths.Contains(parent) || File.Exists(parent))
                     throw new InvalidOperationException("Σύγκρουση αρχείου και φακέλου στο αντίγραφο: " + dest);
 
-        var stage = Directory.CreateTempSubdirectory("enfia-restore-").FullName;
-        var prepared = new List<(string Destination, string Payload, string? Original)>();
-        var applied = new List<(string Destination, string? Original)>();
+        var stage = RestoreStage(root);
+        var prepared = new List<(string Destination, string Payload, RestoreEntry Entry)>();
         var createdDirectories = new List<string>();
-        bool retainStage = false;
         int skipped = 0;
+        Directory.CreateDirectory(stage);
         try
         {
-            // Read the complete archive and capture originals before touching live files.
             foreach (var (entry, dest) in plan)
             {
                 if (File.Exists(dest) && !overwrite) { skipped++; continue; }
                 var payload = Path.Combine(stage, prepared.Count + ".new");
-                using (var input = entry.Open())
-                using (var output = new FileStream(payload, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                AtomicLocalFile.Write(payload, output =>
                 {
+                    using var input = entry.Open();
                     input.CopyTo(output);
                     if (output.Length != entry.Length) throw new InvalidDataException("Ελλιπές αρχείο αντιγράφου.");
-                }
-                string? original = null;
-                if (File.Exists(dest))
-                {
-                    original = Path.Combine(stage, prepared.Count + ".old");
-                    File.Copy(dest, original, false);
-                }
-                prepared.Add((dest, payload, original));
+                });
+                bool hadOriginal = File.Exists(dest);
+                if (hadOriginal) CopyDurable(dest, Path.Combine(stage, prepared.Count + ".old"));
+                prepared.Add((dest, payload, new RestoreEntry(Path.GetRelativePath(root, dest), hadOriginal)));
             }
-            foreach (var item in prepared)
+            AtomicLocalFile.WriteText(Path.Combine(stage, JournalName), JsonSerializer.Serialize(prepared.Select(p => p.Entry).ToArray()));
+            for (int i = 0; i < prepared.Count; i++)
             {
+                var item = prepared[i];
+                ValidateRelative(root, item.Entry.RelativePath);
                 var parent = Path.GetDirectoryName(item.Destination)!;
                 var missing = new Stack<string>();
                 for (var dir = parent; !Directory.Exists(dir); dir = Path.GetDirectoryName(dir)!)
                     missing.Push(dir);
                 while (missing.Count > 0) { var dir = missing.Pop(); Directory.CreateDirectory(dir); createdDirectories.Add(dir); }
-                AtomicLocalFile.Write(item.Destination, stream => { using var input = File.OpenRead(item.Payload); input.CopyTo(stream); });
-                applied.Add((item.Destination, item.Original));
+                AtomicLocalFile.WriteText(Path.Combine(stage, i + ".intent"), "1");
+                CopyDurable(item.Payload, item.Destination);
             }
-            return (applied.Count, skipped);
+            AtomicLocalFile.WriteText(Path.Combine(stage, CommittedName), "1");
         }
         catch (Exception failure)
         {
-            var rollbackErrors = new List<Exception>();
-            foreach (var (dest, original) in applied.AsEnumerable().Reverse())
-                try
-                {
-                    if (original is null) File.Delete(dest);
-                    else AtomicLocalFile.Write(dest, stream => { using var input = File.OpenRead(original); input.CopyTo(stream); });
-                }
-                catch (Exception ex) { rollbackErrors.Add(ex); }
+            try { RecoverStage(root); }
+            catch (Exception rollback)
+            {
+                throw new IOException("Η επαναφορά απέτυχε και δεν ολοκληρώθηκε η αναίρεση. Διατηρήθηκαν προσωρινά αντίγραφα στο: " + stage, new AggregateException(failure, rollback));
+            }
             foreach (var dir in createdDirectories.AsEnumerable().Reverse())
                 try { if (!Directory.EnumerateFileSystemEntries(dir).Any()) Directory.Delete(dir); }
                 catch (IOException) { } catch (UnauthorizedAccessException) { }
-            if (rollbackErrors.Count > 0)
-            {
-                retainStage = true;
-                throw new IOException("Η επαναφορά απέτυχε και δεν ολοκληρώθηκε η αναίρεση. Διατηρήθηκαν προσωρινά αντίγραφα στο: " + stage, new AggregateException(new[] { failure }.Concat(rollbackErrors)));
-            }
             throw;
         }
-        finally
-        {
-            if (!retainStage) try { Directory.Delete(stage, true); } catch (IOException) { } catch (UnauthorizedAccessException) { }
-        }
+        // Once committed, failure to remove staging must never roll back the
+        // successful transaction. The next startup can retry cleanup.
+        try { RetireStage(stage); } catch (IOException) { } catch (UnauthorizedAccessException) { }
+        return (prepared.Count, skipped);
     }
 
     private static bool IsDevice(string name)
