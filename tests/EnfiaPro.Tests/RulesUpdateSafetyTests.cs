@@ -87,4 +87,28 @@ public class RulesUpdateSafetyTests
     }
 
     [Fact] public void MaxRulesBytes_Is10MB() => Assert.Equal(10 * 1024 * 1024, RulesRepository.MaxRulesBytes);
+    sealed class UnknownLengthStream(byte[] bytes) : MemoryStream(bytes)
+    {
+        public override bool CanSeek => false;
+        public override long Length => throw new NotSupportedException();
+    }
+
+    [Fact]
+    public async Task BoundedDownload_RejectsChunkedOversizeAndRedirect()
+    {
+        using var oversized = new HttpClient(new ReplyHandler(_ => new HttpResponseMessage(System.Net.HttpStatusCode.OK)
+        {
+            Content = new StreamContent(new UnknownLengthStream(new byte[65]))
+        }));
+        await Assert.ThrowsAsync<IOException>(() => RulesRepository.ReadLimitedAsync(oversized, "https://example.org/m", 64, CancellationToken.None));
+        using var redirect = new HttpClient(new ReplyHandler(_ =>
+        {
+            var r = new HttpResponseMessage(System.Net.HttpStatusCode.Redirect);
+            r.Headers.Location = new Uri("http://example.org/unsafe");
+            return r;
+        }));
+        await Assert.ThrowsAsync<HttpRequestException>(() => RulesRepository.ReadLimitedAsync(redirect, "https://example.org/m", 64, CancellationToken.None));
+    }
+
+
 }

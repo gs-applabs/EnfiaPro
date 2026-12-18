@@ -1,5 +1,5 @@
 ﻿name: ci
-on: [push, pull_request]
+on: [push, pull_request, workflow_dispatch]
 permissions:
   contents: read
 jobs:
@@ -10,7 +10,19 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: 11.0.x
-      - run: dotnet test tests/EnfiaPro.Tests -m:1 --nologo
+      - name: Build and test, retaining test results
+        shell: pwsh
+        run: |
+          dotnet --info
+          dotnet test tests/EnfiaPro.Tests -m:1 --nologo --logger "trx;LogFileName=EnfiaPro.trx" --results-directory "$env:RUNNER_TEMP/enfia-test-results"
+          if ($LASTEXITCODE -ne 0) { throw 'EnfiaPro tests failed' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: enfia-test-results
+          path: ${{ runner.temp }}/enfia-test-results/
+          retention-days: 7
+          if-no-files-found: warn
       - name: Validate installer script syntax
         shell: pwsh
         run: |

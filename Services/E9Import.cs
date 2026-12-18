@@ -17,6 +17,7 @@ public static class E9Import
     private const int MaxRows = 20000;
     private const int MaxColumns = 256;
     private const int MaxSheets = 32;
+    private const int MaxProperties = 20000;
 
     // Review the same immutable bytes before ClosedXML sees any untrusted XML.
     // E9 is a data-only exchange; formulas, embedded objects and external relationships
@@ -42,7 +43,7 @@ public static class E9Import
                 foreach (var entry in zip.Entries)
                 {
                     string name = entry.FullName;
-                    if (name.Contains('\\') || name.StartsWith('/') || name.Split('/').Any(p => p is "." or "..") ||
+                    if (name.Length > 512 || name.Contains('\\') || name.StartsWith('/') || name.Split('/').Any(p => p is "." or "..") ||
                         !names.Add(name) || name.Contains("vbaProject", StringComparison.OrdinalIgnoreCase) ||
                         name.StartsWith("xl/externalLinks/", StringComparison.OrdinalIgnoreCase) ||
                         name.StartsWith("xl/embeddings/", StringComparison.OrdinalIgnoreCase) ||
@@ -117,6 +118,7 @@ public static class E9Import
                 var cells = new string[nums.Length]; bool any = false;
                 for (int k = 0; k < nums.Length; k++) { cells[k] = Cell(ws.Cell(r, col + k)); if (cells[k] != "") any = true; }
                 if (!any) continue;
+                if (dec.Properties.Count >= MaxProperties) throw new InvalidDataException("Υπερβολικά πολλές εγγραφές Ε9.");
                 ValidateNumericCells(cells, is1, ws.Name, r, col);
                 dec.Properties.Add(is1 ? E9Rows.FromRow1(cells) : E9Rows.FromRow2(cells));
             }
