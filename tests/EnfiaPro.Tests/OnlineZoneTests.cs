@@ -110,4 +110,16 @@ public class OnlineZoneTests
         }
         finally { OnlineZoneService.CacheFolderOverride = null; if (Directory.Exists(dir)) Directory.Delete(dir, true); }
     }
+
+    [Fact] public void HistoricalAndUncertainZoneValuesRequireManualReview()
+    {
+        var z = OnlineZoneService.Parse(Circular, "κυκλική").Single();
+        Assert.False(OnlineZoneService.RequiresManualReview(z, 2026, 2026));
+        Assert.True(OnlineZoneService.RequiresManualReview(z, 2021, 2026));
+        Assert.True(OnlineZoneService.RequiresManualReview(z, 2025, 2026));
+        Assert.True(OnlineZoneService.RequiresManualReview(z with { ValidFrom = null }, 2026, 2026));
+        Assert.True(OnlineZoneService.RequiresManualReview(z with { IsStale = true }, 2026, 2026));
+        Assert.True(OnlineZoneService.RequiresManualReview(z with { HasCompetingZones = true }, 2026, 2026));
+        Assert.True(OnlineZoneService.RequiresManualReview(z with { Kind = "γραμμική" }, 2026, 2026));
+    }
 }

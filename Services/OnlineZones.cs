@@ -12,6 +12,7 @@ public record OnlineZone(double Price, string ZoneName, string Kind, string Muni
     public DateTime? RetrievedUtc { get; init; }
     public bool FromCache { get; init; }
     public bool IsStale { get; init; }
+    public bool HasCompetingZones { get; init; }
 }
 
 /// Ο χάρτης είναι εφαρμογή Esri με δύο επίπεδα: 0 = ΓΡΑΜΜΙΚΕΣ ΖΩΝΕΣ (οδοί), 1 = ΚΥΚΛΙΚΕΣ ΖΩΝΕΣ (πολύγωνα). Η εφαρμογή τα ρωτά ένα–ένα (σημείο → ζώνη) μέσω του proxy
@@ -90,7 +91,7 @@ public class OnlineZoneService
         if (linear.Count > 1) notes.Add($"βρέθηκαν {linear.Count} γραμμικές ζώνες σε απόσταση ≤30 m (επιλέχθηκε η υψηλότερη)· ελέγξτε σε ποια οδό έχει πρόσωπο το ακίνητο");
         if (linear.Count == 0 && circular.Count > 1) notes.Add($"βρέθηκαν {circular.Count} κυκλικές ζώνες (επιλέχθηκε η υψηλότερη)· απαιτείται επιβεβαίωση");
         if (pick.Kind == "γραμμική" && circular.Count > 0) notes.Add($"η κυκλική ζώνη στο ίδιο σημείο είναι {circular[0].ZoneName} {circular[0].Price:N0} €/τ.μ.");
-        return pick with { Alternative = string.Join("· ", notes) };
+        return pick with { Alternative = string.Join("· ", notes), HasCompetingZones = linear.Count > 1 || (linear.Count == 0 && circular.Count > 1) };
     }
 
     // Same precision as the transmitted query. Older F4 entries cannot
@@ -166,6 +167,12 @@ public class OnlineZoneService
     }
     public Task<OnlineZone?> LookupEgsa87Async(double x, double y, CancellationToken ct = default)
     { var (lon, lat) = Geo.Egsa87ToWgs84(x, y); return LookupAsync(lon, lat, ct); }
+
+    // The map exposes present-day results, not a certified historical dataset.
+    // ValidFrom alone cannot establish the complete historical sequence.
+    public static bool RequiresManualReview(OnlineZone z, int taxYear, int currentYear) =>
+        taxYear != currentYear || z.ValidFrom is null || z.ValidFrom.Value.Year > taxYear ||
+        z.IsStale || z.HasCompetingZones || z.Kind == "γραμμική";
 
     /// Σύντομη περιγραφή για μηνύματα/σημειώσεις.
     public static string Describe(OnlineZone z) =>

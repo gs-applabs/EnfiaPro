@@ -26,14 +26,16 @@ public class AdminService
         bool egsa = egsaDefault || (root.TryGetProperty("crs", out var crs) && crs.ToString().Contains("2100"));
         foreach (var ft in root.GetProperty("features").EnumerateArray())
         {
-            var pr = ft.GetProperty("properties"); string lvl = Get(pr, levelKeys), name = Get(pr, nameKeys);
+            var pr = ft.GetProperty("properties"); string lvl = Get(pr, levelKeys).Trim(), name = Get(pr, nameKeys).Trim();
+            if (lvl.Length == 0 || name.Length == 0) continue;
             var g = ft.GetProperty("geometry"); var c = g.GetProperty("coordinates");
             var list = g.GetProperty("type").GetString() switch { "Polygon" => new[] { c }, "MultiPolygon" => c.EnumerateArray().ToArray(), _ => Array.Empty<JsonElement>() };
             foreach (var pg in list)
             {
                 var rings = pg.EnumerateArray().Select(r => r.EnumerateArray().Select(p =>
                 { double x = p[0].GetDouble(), y = p[1].GetDouble(); var t = egsa ? Geo.Egsa87ToWgs84(x, y) : (x, y); return (X: t.Item1, Y: t.Item2); }).ToArray()).ToArray();
-                if (rings.Length == 0) continue; var o = rings[0];
+                if (rings.Length == 0 || rings[0].Length < 3 || rings.Any(r => r.Length < 3 || r.Any(p => !double.IsFinite(p.X) || !double.IsFinite(p.Y)))) continue;
+                var o = rings[0];
                 polys.Add(new Poly(lvl, name, rings, o.Min(p => p.X), o.Min(p => p.Y), o.Max(p => p.X), o.Max(p => p.Y)));
             }
         }
@@ -45,21 +47,36 @@ public class AdminService
     { bool c = false; for (int i = 0, j = r.Length - 1; i < r.Length; j = i++)
         if ((r[i].Y > y) != (r[j].Y > y) && x < (r[j].X - r[i].X) * (y - r[i].Y) / (r[j].Y - r[i].Y) + r[i].X) c = !c; return c; }
 
-    public Dictionary<string, string> Resolve(double lon, double lat) =>
+    Dictionary<string, string[]> Candidates(double lon, double lat) =>
         polys.Where(p => lon >= p.MinX && lon <= p.MaxX && lat >= p.MinY && lat <= p.MaxY && In(p.Rings[0], lon, lat) && !p.Rings.Skip(1).Any(h => In(h, lon, lat)))
-             .GroupBy(p => p.Level).ToDictionary(g => g.Key, g => g.First().Name);
+             .GroupBy(p => p.Level).ToDictionary(g => g.Key, g => g.Select(p => p.Name).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(n => n, StringComparer.OrdinalIgnoreCase).ToArray());
 
-    /// Για πολύγωνο τοπογραφικού (ΕΓΣΑ87): ελέγχει όλες τις κορυφές + κέντρο. Επιστρέφει αποτέλεσμα κέντρου και προειδοποίηση αν οι κορυφές ανήκουν σε άλλη κοινότητα/δήμο.
+    public Dictionary<string, string> Resolve(double lon, double lat) =>
+        Candidates(lon, lat).Where(kv => kv.Value.Length == 1).ToDictionary(kv => kv.Key, kv => kv.Value[0]);
+
+    /// Sampling vertices and center is indicative, not a full polygon overlay.
+    /// Conflicting or uncovered levels must not silently overwrite property data.
     public (Dictionary<string, string> Center, List<string> Warnings) ResolvePolygon(IList<(double X, double Y)> egsaPts)
     {
-        var w = new List<string>(); var pts = egsaPts.Select(p => Geo.Egsa87ToWgs84(p.X, p.Y)).ToList();
-        var center = Resolve(pts.Average(p => p.Lon), pts.Average(p => p.Lat));
-        foreach (var p in pts)
+        if (egsaPts.Count == 0 || egsaPts.Any(p => !double.IsFinite(p.X) || !double.IsFinite(p.Y)))
+            throw new ArgumentException("Απαιτούνται έγκυρες συντεταγμένες.", nameof(egsaPts));
+        var pts = egsaPts.Select(p => Geo.Egsa87ToWgs84(p.X, p.Y)).ToList();
+        var center = Candidates(pts.Average(p => p.Lon), pts.Average(p => p.Lat));
+        var samples = new[] { center }.Concat(pts.Select(p => Candidates(p.Lon, p.Lat))).ToArray();
+        var levels = samples.SelectMany(s => s.Keys).Distinct().OrderBy(x => x).ToArray();
+        var result = new Dictionary<string, string>();
+        var warnings = new List<string>();
+        foreach (var level in levels)
         {
-            var r = Resolve(p.Lon, p.Lat);
-            foreach (var kv in center) if (r.TryGetValue(kv.Key, out var n) && n != kv.Value)
-            { w.Add($"Το ακίνητο εκτείνεται σε περισσότερες από μία υποδιαιρέσεις ({kv.Key}: {kv.Value} / {n}). Χρειάζεται χειροκίνητη επιβεβαίωση."); return (center, w); }
+            var names = samples.SelectMany(s => s.TryGetValue(level, out var n) ? n : Array.Empty<string>()).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            if (names.Length > 1)
+                warnings.Add($"Αμφίβολη διοικητική υπαγωγή ({level}: {string.Join(" / ", names)}). Απαιτείται χειροκίνητη επιβεβαίωση.");
+            else if (samples.Any(s => !s.ContainsKey(level)))
+                warnings.Add($"Ελλιπής κάλυψη ορίων ({level}) στο κέντρο ή στις κορυφές. Απαιτείται χειροκίνητη επιβεβαίωση.");
+            else if (names.Length == 1)
+                result[level] = names[0];
         }
-        return (center, w);
+        if (levels.Length == 0) warnings.Add("Δεν βρέθηκε διοικητική υπαγωγή στα διαθέσιμα όρια.");
+        return (result, warnings);
     }
 }

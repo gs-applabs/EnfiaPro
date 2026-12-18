@@ -307,11 +307,11 @@ public partial class MainWindow : Window
         return task.GetAwaiter().GetResult();
     }
 
-    bool ConfirmLocalZone(ZoneHit h) => (!h.OutOfZoneFallback && !h.File.Equals("local_zones.geojson", StringComparison.OrdinalIgnoreCase)) ||
-        Dlg.Show($"Προτεινόμενη τιμή {h.Price:N0} €/τ.μ. ({h.Unit}).\n{h.Note}\nΕπιβεβαιώστε την τιμή από επίσημη πηγή πριν τη χρησιμοποιήσετε.", "Έλεγχος τιμής ζώνης", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
+    bool ConfirmLocalZone(ZoneHit h) => (Year == DateTime.Now.Year && !h.OutOfZoneFallback && !h.File.Equals("local_zones.geojson", StringComparison.OrdinalIgnoreCase)) ||
+        Dlg.Show($"Προτεινόμενη τιμή {h.Price:N0} €/τ.μ. ({h.Unit}).\n{h.Note}\nΕπιβεβαιώστε την τιμή από επίσημη πηγή για το έτος {Year} πριν τη χρησιμοποιήσετε.", "Έλεγχος τιμής ζώνης", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
 
-    bool ConfirmOnlineZoneValue(OnlineZone z) => (!z.IsStale && !z.Alternative.Contains("απαιτείται επιβεβαίωση") && !z.Alternative.Contains("βρέθηκαν")) ||
-        Dlg.Show(OnlineZoneService.Describe(z) + "\nΕπιβεβαιώστε ότι η τιμή αντιστοιχεί στο ακίνητο και στο έτος υπολογισμού.", "Έλεγχος τιμής ζώνης", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
+    bool ConfirmOnlineZoneValue(OnlineZone z) => !OnlineZoneService.RequiresManualReview(z, Year, DateTime.Now.Year) ||
+        Dlg.Show(OnlineZoneService.Describe(z) + $"\nΟ χάρτης δεν αποτελεί ιστορική βάση. Επιβεβαιώστε την τιμή, την πρόσοψη και την ισχύ για το έτος {Year}.", "Έλεγχος τιμής ζώνης", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
 
     bool TryOnlineZone(PropertyItem p, List<string> lines)
     {
@@ -332,10 +332,13 @@ public partial class MainWindow : Window
     async Task OnlineZoneClick(PropertyItem p, double x, double y)
     {
         if (!ConfirmOnlineZones()) return;
+        int requestedYear = Year;
         try
         {
             System.Windows.Input.Mouse.OverrideCursor = System.Windows.Input.Cursors.Wait; Status.Text = "Αναζήτηση τιμής ζώνης στον χάρτη της ΑΑΔΕ…";
             var z = await Task.Run(() => new OnlineZoneService().LookupEgsa87Async(x, y));
+            if (Year != requestedYear || !props.Contains(p) || p.CoordX != x || p.CoordY != y)
+            { Status.Text = "Η αναζήτηση δεν εφαρμόστηκε: άλλαξε το ακίνητο, το σημείο ή το έτος."; return; }
             if (z == null) { Status.Text = "Το σημείο δεν ανήκει σε περιοχή με αντικειμενικές αξίες (ΑΠΑΑ)."; return; }
             if (!ConfirmOnlineZoneValue(z)) { Status.Text = "Η τιμή ζώνης δεν εφαρμόστηκε."; return; }
             lastZone = z; PushUndo(); p.ZonePrice = z.Price; if (string.IsNullOrEmpty(p.Unit) && z.Unit != "") p.Unit = z.Unit; Grid.Items.Refresh(); MarkDirty();
@@ -374,6 +377,7 @@ public partial class MainWindow : Window
         PushUndo(); var (c, w) = admin.ResolvePolygon(pts);
         p.Region = c.GetValueOrDefault("REGION", p.Region); p.Unit = c.GetValueOrDefault("COUNTY", p.Unit);
         p.Municipality = c.GetValueOrDefault("MUNICIPALITY", p.Municipality); p.Community = c.GetValueOrDefault("COMMUNITY", p.Community);
+        if (c.Count > 0) { Grid.Items.Refresh(); MarkDirty(); }
         Status.Text = $"{p.Region} / {p.Unit} / {p.Municipality} / {p.Community} " + string.Join(" ", w.Select(x => "⚠ " + x));
     }
 
