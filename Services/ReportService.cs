@@ -34,11 +34,23 @@ public static class ReportService
         foreach (var i in r.Items) sb.Append("<tr><td>").Append(H(i.Description)).Append("</td><td class=n>").Append(i.Value.ToString("N0")).Append("</td><td class=n>").Append(i.MainTax.ToString("N2")).Append("</td><td class=n>").Append(i.AdditionalTax.ToString("N2")).Append("</td></tr>");
         sb.Append("</table>");
 
-        sb.Append("<h2>Σύγκριση ΕΝΦΙΑ ανά έτος (με τον νόμο κάθε έτους, ίδια στοιχεία ακινήτων)</h2><table><tr><th>Έτος</th><th class=n>Συνολική αξία</th><th class=n>Κύριος</th><th class=n>Συμπλ./πρόσθετος</th><th class=n>Έκπτωση %</th><th class=n>Προσαύξηση %</th><th class=n>Τελικός</th></tr>");
+        sb.Append("<h2>Σύγκριση ΕΝΦΙΑ ανά έτος (με τους διαθέσιμους κανόνες κάθε έτους, ίδια στοιχεία ακινήτων)</h2><p class=muted>Ενδεικτική αναδρομική σύγκριση· δεν είναι ιστορικό πραγματικών δηλώσεων ή εκκαθαριστικών.</p><table><tr><th>Έτος</th><th class=n>Συνολική αξία</th><th class=n>Κύριος</th><th class=n>Συμπλ./πρόσθετος</th><th class=n>Έκπτωση %</th><th class=n>Προσαύξηση %</th><th class=n>Τελικός</th></tr>");
         for (int y = 2014; y <= Math.Max(2026, year); y++)
         {
-            try { var x = calc.Calculate(props, y, household); sb.Append("<tr><td>").Append(y).Append("</td><td class=n>").Append(x.TotalValue.ToString("N0")).Append("</td><td class=n>").Append(x.MainTax.ToString("N2")).Append("</td><td class=n>").Append(x.AdditionalTax.ToString("N2")).Append("</td><td class=n>").Append(x.DiscountPct).Append("</td><td class=n>").Append(x.SurchargePct).Append("</td><td class=n><b>").Append(x.Final.ToString("N2")).Append("</b></td></tr>"); }
-            catch { }
+            try
+            {
+                var x = calc.Calculate(props, y, household);
+                sb.Append("<tr><td>").Append(y).Append("</td><td class=n>").Append(x.TotalValue.ToString("N0")).Append("</td><td class=n>").Append(x.MainTax.ToString("N2")).Append("</td><td class=n>").Append(x.AdditionalTax.ToString("N2")).Append("</td><td class=n>").Append(x.DiscountPct).Append("</td><td class=n>").Append(x.SurchargePct).Append("</td><td class=n><b>").Append(x.Final.ToString("N2")).Append("</b></td></tr>");
+                if (x.Warnings.Count > 0)
+                {
+                    sb.Append("<tr><td colspan=7 class=muted>Προειδοποιήσεις έτους ").Append(y).Append(": ");
+                    sb.Append(H(string.Join(" · ", x.Warnings))).Append("</td></tr>");
+                }
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                sb.Append("<tr><td>").Append(y).Append("</td><td colspan=6 class=warn>Δεν υπολογίστηκε — ").Append(H(ex.Message)).Append("</td></tr>");
+            }
         }
         sb.Append("</table>");
 

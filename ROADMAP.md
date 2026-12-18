@@ -135,3 +135,5 @@
 - 08/10/2026 · 2.4.5 (κανόνες 2026.45): ΕΝΦΙΑ ανά έτος, διορθώσεις ιστορικών καθεστώτων 2006–2010, κληρονομιές 1995–2001, γονική παροχή, UI (μενού/παλέτα/πλακίδια/θέμα παραθύρων), offline πηγές, αυτόματη αποθήκευση.
 - 07/10/2026 · 2.3.6: δωρεές 2002–2008, Ε9 ανά έτος, φόρμα ακινήτου, εκτύπωση Ε9.
 
+### 2026-12-18 — R4.1 focused application closure
+- C6/C10: HTML annual comparison explicitly identifies the same-input scenario, retains unavailable-year rows and exposes per-year calculation warnings. Existing tax rules unchanged; Windows CI pending.
