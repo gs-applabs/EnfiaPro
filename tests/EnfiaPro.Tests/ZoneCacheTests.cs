@@ -21,4 +21,35 @@ public class ZoneCacheTests
         }
         finally { ZoneService.UserFolderOverride = null; try { Directory.Delete(tmp, true); } catch { } }
     }
+
+    [Fact] public void LocalPolygonIsNotARegionalMinimumAndReloadsInExistingService()
+    {
+        var tmp = Path.Combine(Path.GetTempPath(), "enfia_zone_" + Guid.NewGuid().ToString("N"));
+        ZoneService.UserFolderOverride = Path.Combine(tmp, "user");
+        try
+        {
+            var svc = new ZoneService(Path.Combine(tmp, "app"));
+            var ring = new[] { (478000d,4205000d), (478100d,4205000d), (478100d,4205100d), (478000d,4205100d) };
+            ZoneService.SaveLocalZone(ring, 2500, "Δοκιμή");
+            Assert.Equal(2500, svc.LookupEgsa87(478050,4205050, "Δοκιμή")!.Price);
+            Assert.Null(svc.LookupEgsa87(479500,4206500,"Δοκιμή"));
+            ZoneService.SaveLocalZone(ring.Select(p => (p.Item1 + 1000,p.Item2)), 3000, "Δοκιμή");
+            Assert.Equal(3000, svc.LookupEgsa87(479050,4205050,"Δοκιμή")!.Price);
+        }
+        finally { ZoneService.UserFolderOverride = null; if (Directory.Exists(tmp)) Directory.Delete(tmp,true); }
+    }
+
+    [Fact] public void CorruptLocalFileIsPreservedInsteadOfOverwritten()
+    {
+        var tmp = Path.Combine(Path.GetTempPath(), "enfia_zone_" + Guid.NewGuid().ToString("N"));
+        ZoneService.UserFolderOverride = tmp;
+        try
+        {
+            Directory.CreateDirectory(tmp); File.WriteAllText(ZoneService.LocalFile, "{broken");
+            var ring = new[] { (478000d,4205000d), (478100d,4205000d), (478100d,4205100d) };
+            Assert.ThrowsAny<System.Text.Json.JsonException>(() => ZoneService.SaveLocalZone(ring, 2500,"Δοκιμή"));
+            Assert.Equal("{broken", File.ReadAllText(ZoneService.LocalFile));
+        }
+        finally { ZoneService.UserFolderOverride = null; if (Directory.Exists(tmp)) Directory.Delete(tmp,true); }
+    }
 }

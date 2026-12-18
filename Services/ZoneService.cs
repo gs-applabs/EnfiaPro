@@ -13,7 +13,8 @@ public class ZoneService
         public List<List<(double X, double Y)[]>> Polys = new();   // πολύγωνο = [εξωτ. δακτύλιος, οπές...]
         public List<(double X, double Y)[]> Lines = new();
     }
-    readonly string folder; readonly Dictionary<string, List<Feat>> cache = new();
+    readonly string folder; readonly Dictionary<string, (long Length, DateTime Modified, List<Feat> Features)> cache = new();
+    static readonly object LocalWriteLock = new();
     /// Φάκελος χρήστη (εγγράψιμος) με τις ζώνες που έχει εισαγάγει ο ίδιος (lazy cache)· διαβάζεται μαζί με τον φάκελο της εφαρμογής.
     public static string? UserFolderOverride;   // για δοκιμές
     public static string UserFolder => UserFolderOverride ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "EnfiaPro", "zones");
@@ -44,8 +45,14 @@ public class ZoneService
     /// Το πολύγωνο δίνεται σε ΕΓΣΑ87 και αποθηκεύεται σε WGS84 (πρότυπο GeoJSON).
     public static void SaveLocalZone(IEnumerable<(double X, double Y)> egsaRing, double price, string unit)
     {
+        if (!double.IsFinite(price) || price <= 0) throw new ArgumentOutOfRangeException(nameof(price));
+        var input = egsaRing.ToArray();
+        if (input.Distinct().Count() < 3 || input.Any(p => !double.IsFinite(p.X) || !double.IsFinite(p.Y)))
+            throw new ArgumentException("Απαιτούνται τουλάχιστον τρεις έγκυρες κορυφές.", nameof(egsaRing));
+        lock (LocalWriteLock)
+        {
         Directory.CreateDirectory(UserFolder);
-        var ring = egsaRing.Select(p => Geo.Egsa87ToWgs84(p.X, p.Y)).ToList(); if (ring.Count > 0 && ring[0] != ring[^1]) ring.Add(ring[0]);
+        var ring = input.Select(p => Geo.Egsa87ToWgs84(p.X, p.Y)).ToList(); if (ring.Count > 0 && ring[0] != ring[^1]) ring.Add(ring[0]);
         var feature = new Dictionary<string, object>
         {
             ["type"] = "Feature",
@@ -54,9 +61,10 @@ public class ZoneService
         };
         var list = new List<object>();
         if (File.Exists(LocalFile))
-            try { using var d = JsonDocument.Parse(File.ReadAllText(LocalFile)); foreach (var f in d.RootElement.GetProperty("features").EnumerateArray()) list.Add(JsonSerializer.Deserialize<object>(f.GetRawText())!); } catch { }
+            { using var d = JsonDocument.Parse(File.ReadAllText(LocalFile)); foreach (var f in d.RootElement.GetProperty("features").EnumerateArray()) list.Add(JsonSerializer.Deserialize<object>(f.GetRawText())!); }
         list.Add(feature);
-        File.WriteAllText(LocalFile, JsonSerializer.Serialize(new Dictionary<string, object> { ["type"] = "FeatureCollection", ["features"] = list }));
+        AtomicLocalFile.WriteText(LocalFile, JsonSerializer.Serialize(new Dictionary<string, object> { ["type"] = "FeatureCollection", ["features"] = list }));
+        }
     }
 
     /// Αναζήτηση τιμής ζώνης για σημείο ΕΓΣΑ87. fileHint: π.χ. όνομα νομού/δημοτικής ενότητας για περιορισμό φόρτωσης.
@@ -65,8 +73,11 @@ public class ZoneService
 
     public ZoneHit? Lookup(double lon, double lat, string? fileHint = null)
     {
-        var files = Files.Where(f => string.IsNullOrWhiteSpace(fileHint) ||
-            Path.GetFileNameWithoutExtension(f).Contains(fileHint, StringComparison.OrdinalIgnoreCase)).ToList();
+        if (!double.IsFinite(lon) || !double.IsFinite(lat) || lon < -180 || lon > 180 || lat < -90 || lat > 90)
+            throw new ArgumentOutOfRangeException(nameof(lon), "Μη έγκυρες γεωγραφικές συντεταγμένες.");
+        var files = Files.Distinct(StringComparer.OrdinalIgnoreCase).Where(f => string.IsNullOrWhiteSpace(fileHint) ||
+            Path.GetFileNameWithoutExtension(f).Contains(fileHint, StringComparison.OrdinalIgnoreCase) ||
+            Path.GetFullPath(f).Equals(Path.GetFullPath(LocalFile), StringComparison.OrdinalIgnoreCase)).ToList();
         ZoneHit? poly = null, street = null; double bestD = double.MaxValue;
         foreach (var f in files)
         {
@@ -75,7 +86,7 @@ public class ZoneService
                 if (lon < ft.MinX - 0.001 || lon > ft.MaxX + 0.001 || lat < ft.MinY - 0.001 || lat > ft.MaxY + 0.001) continue;
                 foreach (var pg in ft.Polys)
                     if (Inside(pg[0], lon, lat) && !pg.Skip(1).Any(h => Inside(h, lon, lat)))
-                        poly = new ZoneHit(ft.Price, "Ζώνη περιοχής", ft.Unit, Path.GetFileName(f), false, "");
+                        poly = new ZoneHit(ft.Price, "Ζώνη περιοχής", ft.Unit, Path.GetFileName(f), false, Path.GetFullPath(f).Equals(Path.GetFullPath(LocalFile), StringComparison.OrdinalIgnoreCase) ? "Καταχώριση χρήστη — όχι επίσημο όριο ζώνης." : "");
                 foreach (var ln in ft.Lines)
                     for (int i = 0; i + 1 < ln.Length; i++)
                     { var d = Geo.DistMeters(lon, lat, ln[i], ln[i + 1]); if (d <= buffer && d < bestD) { bestD = d; street = new ZoneHit(ft.Price, "Ζώνη οδού", ft.Unit, Path.GetFileName(f), false, $"απόσταση {d:F0} μ."); } }
@@ -84,7 +95,12 @@ public class ZoneService
         if (street != null) return street;      // η ζώνη οδού υπερισχύει όταν το ακίνητο εφάπτεται
         if (poly != null) return poly;
         // εκτός ζώνης: χαμηλότερη τιμή της δημοτικής ενότητας (αρχείου)
-        var all = files.SelectMany(f => Load(f).Select(ft => (f, ft))).Where(t => t.ft.Price > 0).ToList();
+        // A minimum is only a candidate, and only for a named, matching
+        // area. User polygons are never a complete municipal dataset.
+        if (string.IsNullOrWhiteSpace(fileHint)) return null;
+        var all = files.Where(f => !Path.GetFullPath(f).Equals(Path.GetFullPath(LocalFile), StringComparison.OrdinalIgnoreCase))
+            .SelectMany(f => Load(f).Select(ft => (f, ft))).Where(t => t.ft.Price > 0 &&
+                string.Equals(t.ft.Unit.Trim(), fileHint.Trim(), StringComparison.OrdinalIgnoreCase)).ToList();
         if (all.Count == 0) return null;
         var min = all.OrderBy(t => t.ft.Price).First();
         return new ZoneHit(min.ft.Price, "Εκτός ζώνης", min.ft.Unit, Path.GetFileName(min.f), true,
@@ -101,7 +117,8 @@ public class ZoneService
 
     List<Feat> Load(string file)
     {
-        if (cache.TryGetValue(file, out var c)) return c;
+        var info = new FileInfo(file);
+        if (cache.TryGetValue(file, out var c) && c.Length == info.Length && c.Modified == info.LastWriteTimeUtc) return c.Features;
         var list = new List<Feat>();
         using var doc = JsonDocument.Parse(File.ReadAllText(file));
         bool egsa = defaultEgsa; var root = doc.RootElement;
@@ -111,6 +128,7 @@ public class ZoneService
             var ft = new Feat(); var pr = f.GetProperty("properties");
             foreach (var k in priceKeys) if (Find(pr, k) is JsonElement v) { ft.Price = ParseNum(v); break; }
             foreach (var k in unitKeys) if (Find(pr, k) is JsonElement u) { ft.Unit = u.ToString(); break; }
+            if (!double.IsFinite(ft.Price) || ft.Price <= 0) continue;
             var g = f.GetProperty("geometry"); var coords = g.GetProperty("coordinates");
             switch (g.GetProperty("type").GetString())
             {
@@ -120,12 +138,15 @@ public class ZoneService
                 case "MultiLineString": foreach (var l in coords.EnumerateArray()) ft.Lines.Add(Pts(l, egsa)); break;
                 default: continue;
             }
+            ft.Polys.RemoveAll(p => p.Count == 0 || p[0].Length < 3 || p.Any(r => r.Any(q => !double.IsFinite(q.X) || !double.IsFinite(q.Y))));
+            ft.Lines.RemoveAll(l => l.Length < 2 || l.Any(q => !double.IsFinite(q.X) || !double.IsFinite(q.Y)));
             var pts = ft.Polys.SelectMany(p => p[0]).Concat(ft.Lines.SelectMany(l => l)).ToList();
             if (pts.Count == 0) continue;
             ft.MinX = pts.Min(p => p.X); ft.MaxX = pts.Max(p => p.X); ft.MinY = pts.Min(p => p.Y); ft.MaxY = pts.Max(p => p.Y);
             list.Add(ft);
         }
-        return cache[file] = list;
+        cache[file] = (info.Length, info.LastWriteTimeUtc, list);
+        return list;
     }
     static JsonElement? Find(JsonElement o, string key)
     { foreach (var p in o.EnumerateObject()) if (p.Name.Equals(key, StringComparison.OrdinalIgnoreCase)) return p.Value; return null; }

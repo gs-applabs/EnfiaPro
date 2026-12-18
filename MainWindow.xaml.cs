@@ -215,14 +215,18 @@ public partial class MainWindow : Window
     /// Δεν βρέθηκε ζώνη: ζητά από τον χρήστη την τιμή ζώνης (από το valuemaps.gov.gr ή το πιστοποιητικό ΑΑΔΕ) και την αποθηκεύει τοπικά για την επόμενη φορά (offline).
     void AskZoneAndCache(PropertyItem p, List<string> lines, List<string> missing)
     {
-        var txt = PromptWindow.Ask(this, "Τιμή ζώνης", "Δεν υπάρχει αποθηκευμένη ζώνη για αυτό το σημείο. Δώστε την τιμή ζώνης (€/τ.μ.) από το valuemaps.gov.gr ή το πιστοποιητικό αντικειμενικής αξίας· θα αποθηκευτεί τοπικά και την επόμενη φορά θα βρίσκεται αυτόματα, χωρίς σύνδεση.", "");
-        if (txt != null && double.TryParse(txt.Replace(',', '.'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var price) && price > 0)
+        var txt = PromptWindow.Ask(this, "Τιμή ζώνης", "Δεν υπάρχει αποθηκευμένη ζώνη για αυτό το σημείο. Δώστε την τιμή ζώνης (€/τ.μ.) από το valuemaps.gov.gr ή το πιστοποιητικό αντικειμενικής αξίας· θα αποθηκευτεί τοπικά μόνο αν υπάρχει πραγματικό περίγραμμα τοπογραφικού (όχι επίσημο όριο ζώνης).", "");
+        if (txt != null && double.TryParse(txt.Replace(',', '.'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var price) && double.IsFinite(price) && price > 0)
         {
             p.ZonePrice = price; if (p.Kind == PropKind.Land && p.UnitValue <= 0) p.UnitValue = price;
             try
             {
-                var ring = p.TopoVertices.Count >= 3 ? p.TopoVertices : new List<(double X, double Y)> { (p.CoordX - 50, p.CoordY - 50), (p.CoordX + 50, p.CoordY - 50), (p.CoordX + 50, p.CoordY + 50), (p.CoordX - 50, p.CoordY + 50) };
-                ZoneService.SaveLocalZone(ring, price, p.Unit ?? ""); lines.Add($"Τιμή ζώνης {price:N0} €/τ.μ. (από εσάς) – αποθηκεύτηκε τοπικά ({ZoneService.LocalFile}) για επόμενες αναζητήσεις εκτός σύνδεσης.");
+                if (p.TopoVertices.Count >= 3)
+                {
+                    ZoneService.SaveLocalZone(p.TopoVertices, price, p.Unit ?? "");
+                    lines.Add($"Τιμή ζώνης {price:N0} €/τ.μ. (από εσάς) – αποθηκεύτηκε το περίγραμμα ακινήτου, όχι επίσημο όριο ζώνης.");
+                }
+                else lines.Add($"Τιμή ζώνης {price:N0} €/τ.μ. (από εσάς) – δεν δημιουργήθηκε τεχνητό όριο για την cache.");
             }
             catch (Exception ex) { lines.Add($"Τιμή ζώνης {price:N0} €/τ.μ. (από εσάς) – δεν αποθηκεύτηκε τοπικά: {ex.Message}"); }
         }
@@ -247,7 +251,7 @@ public partial class MainWindow : Window
             try
             {
                 var h = zones.LookupEgsa87(p.CoordX, p.CoordY, string.IsNullOrWhiteSpace(ZoneHint.Text) ? p.Unit : ZoneHint.Text);
-                if (h != null && h.OutOfZoneFallback && h.File.Equals("local_zones.geojson", StringComparison.OrdinalIgnoreCase)) h = null;   // το τοπικό αρχείο δεν καλύπτει όλη την περιοχή: δεν χρησιμοποιείται «χαμηλότερη τιμή»
+                if (h != null && !ConfirmLocalZone(h)) h = null;
                 if (h != null) { p.ZonePrice = h.Price; if (p.Kind == PropKind.Land && p.UnitValue <= 0) p.UnitValue = h.Price; lines.Add($"Τιμή ζώνης: {h.Price:N0} €/τ.μ. ({h.Unit}) {h.Note}" + (h.OutOfZoneFallback ? " ⚠ εκτός ζώνης" : "")); }
                 else if (!TryOnlineZone(p, lines)) AskZoneAndCache(p, lines, missing);
             }
@@ -303,6 +307,12 @@ public partial class MainWindow : Window
         return task.GetAwaiter().GetResult();
     }
 
+    bool ConfirmLocalZone(ZoneHit h) => (!h.OutOfZoneFallback && !h.File.Equals("local_zones.geojson", StringComparison.OrdinalIgnoreCase)) ||
+        Dlg.Show($"Προτεινόμενη τιμή {h.Price:N0} €/τ.μ. ({h.Unit}).\n{h.Note}\nΕπιβεβαιώστε την τιμή από επίσημη πηγή πριν τη χρησιμοποιήσετε.", "Έλεγχος τιμής ζώνης", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
+
+    bool ConfirmOnlineZoneValue(OnlineZone z) => (!z.IsStale && !z.Alternative.Contains("απαιτείται επιβεβαίωση") && !z.Alternative.Contains("βρέθηκαν")) ||
+        Dlg.Show(OnlineZoneService.Describe(z) + "\nΕπιβεβαιώστε ότι η τιμή αντιστοιχεί στο ακίνητο και στο έτος υπολογισμού.", "Έλεγχος τιμής ζώνης", MessageBoxButton.YesNo, MessageBoxImage.Warning) == MessageBoxResult.Yes;
+
     bool TryOnlineZone(PropertyItem p, List<string> lines)
     {
         if (p.CoordX == 0 || p.CoordY == 0 || !ConfirmOnlineZones()) return false;
@@ -311,6 +321,7 @@ public partial class MainWindow : Window
             double x = p.CoordX, y = p.CoordY; System.Windows.Input.Mouse.OverrideCursor = System.Windows.Input.Cursors.Wait;
             var z = RunPumped(() => new OnlineZoneService().LookupEgsa87Async(x, y));
             if (z == null) { lines.Add("Το σημείο δεν ανήκει σε περιοχή με αντικειμενικές αξίες (ΑΠΑΑ) στον χάρτη της ΑΑΔΕ."); return false; }
+            if (!ConfirmOnlineZoneValue(z)) return false;
             lastZone = z; p.ZonePrice = z.Price; if (p.Kind == PropKind.Land && p.UnitValue <= 0) p.UnitValue = z.Price;
             lines.Add("Τιμή ζώνης (χάρτης ΑΑΔΕ): " + OnlineZoneService.Describe(z)); return true;
         }
@@ -326,6 +337,7 @@ public partial class MainWindow : Window
             System.Windows.Input.Mouse.OverrideCursor = System.Windows.Input.Cursors.Wait; Status.Text = "Αναζήτηση τιμής ζώνης στον χάρτη της ΑΑΔΕ…";
             var z = await Task.Run(() => new OnlineZoneService().LookupEgsa87Async(x, y));
             if (z == null) { Status.Text = "Το σημείο δεν ανήκει σε περιοχή με αντικειμενικές αξίες (ΑΠΑΑ)."; return; }
+            if (!ConfirmOnlineZoneValue(z)) { Status.Text = "Η τιμή ζώνης δεν εφαρμόστηκε."; return; }
             lastZone = z; PushUndo(); p.ZonePrice = z.Price; if (string.IsNullOrEmpty(p.Unit) && z.Unit != "") p.Unit = z.Unit; Grid.Items.Refresh(); MarkDirty();
             Status.Text = OnlineZoneService.Describe(z);
         }
@@ -342,10 +354,12 @@ public partial class MainWindow : Window
         if (!zones.Files.Any()) { _ = OnlineZoneClick(p, x, y); return; }
         try
         {
-            PushUndo(); ZoneHit? h = null;
+            ZoneHit? h = null;
             Work("Αναζήτηση τιμής ζώνης…", () => h = zones.LookupEgsa87(x, y, string.IsNullOrWhiteSpace(ZoneHint.Text) ? p.Unit : ZoneHint.Text));
-            if (h == null) { Status.Text = "Δεν βρέθηκε ζώνη."; return; }
-            p.ZonePrice = h.Price; if (string.IsNullOrEmpty(p.Unit)) p.Unit = h.Unit;
+            if (h == null) { _ = OnlineZoneClick(p, x, y); return; }
+            if (!ConfirmLocalZone(h)) { Status.Text = "Η τιμή ζώνης δεν εφαρμόστηκε."; return; }
+            PushUndo(); p.ZonePrice = h.Price; if (string.IsNullOrEmpty(p.Unit)) p.Unit = h.Unit;
+            Grid.Items.Refresh(); MarkDirty();
             Status.Text = $"{h.Kind}: {h.Price:N0} €/τ.μ. ({h.Unit}, {h.File}) {h.Note}" + (h.OutOfZoneFallback ? " ⚠ εκτός ζώνης" : "");
         }
         catch (Exception ex) { Status.Text = "Σφάλμα ζωνών: " + ex.Message; }

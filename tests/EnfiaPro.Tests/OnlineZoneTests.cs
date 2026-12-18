@@ -51,7 +51,7 @@ public class OnlineZoneTests
             var svc = new OnlineZoneService(new HttpClient(h), TimeSpan.Zero);
             var z = await svc.LookupAsync(23.7311, 37.9813);
             Assert.Equal(4500, z!.Price); Assert.Equal(2, h.Urls.Count);
-            var z2 = await svc.LookupAsync(23.73110001, 37.98130002);   // ίδιο σημείο στα 4 δεκαδικά → από την cache
+            var z2 = await svc.LookupAsync(23.73110001, 37.98130002);   // ίδιο σημείο στα 6 δεκαδικά → από την cache
             Assert.Equal(4500, z2!.Price); Assert.Equal(2, h.Urls.Count);
         }
         finally { OnlineZoneService.CacheFolderOverride = null; try { Directory.Delete(dir, true); } catch { } }
@@ -63,4 +63,51 @@ public class OnlineZoneTests
         finally { OnlineZoneService.CacheFolderOverride = null; try { Directory.Delete(dir, true); } catch { } }
     }
     [Fact] public void Describe_ContainsPriceAndCoefficient() { var z = OnlineZoneService.Parse(Circular, "κυκλική").Single(); var t = OnlineZoneService.Describe(z); Assert.Contains("3850", t.Replace(".", "").Replace(",", "").Replace(" ", "")); Assert.True(t.Contains("0,70") || t.Contains("0.70")); }
+
+    [Fact] public async Task NearbyPointsWithDifferentF6KeysDoNotShareZone()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "enfia-zone-precision-" + Guid.NewGuid().ToString("N")); OnlineZoneService.CacheFolderOverride = dir;
+        try
+        {
+            var h = new Stub { Reply = u => u.Contains("geometry=23.731100") ? Linear : Circular };
+            var svc = new OnlineZoneService(new HttpClient(h), TimeSpan.Zero);
+            Assert.Equal(4500, (await svc.LookupAsync(23.731100, 37.981300))!.Price);
+            Assert.Equal(3850, (await svc.LookupAsync(23.731110, 37.981300))!.Price);
+            Assert.Equal(4, h.Urls.Count);
+        }
+        finally { OnlineZoneService.CacheFolderOverride = null; if (Directory.Exists(dir)) Directory.Delete(dir, true); }
+    }
+
+    [Fact] public async Task NegativeCacheExpiresAndMalformedReplyIsNotCached()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "enfia-zone-expiry-" + Guid.NewGuid().ToString("N")); OnlineZoneService.CacheFolderOverride = dir;
+        try
+        {
+            var now = new DateTime(2026, 12, 18, 12, 0, 0, DateTimeKind.Utc);
+            var h = new Stub(); var svc = new OnlineZoneService(new HttpClient(h), TimeSpan.Zero, () => now);
+            Assert.Null(await svc.LookupAsync(23.7, 38));
+            now = now.AddMinutes(16); h.Reply = _ => "{}";
+            await Assert.ThrowsAsync<InvalidDataException>(() => svc.LookupAsync(23.7, 38));
+            h.Reply = _ => Circular;
+            Assert.Equal(3850, (await svc.LookupAsync(23.7, 38))!.Price);
+            Assert.Equal(5, h.Urls.Count);
+        }
+        finally { OnlineZoneService.CacheFolderOverride = null; if (Directory.Exists(dir)) Directory.Delete(dir, true); }
+    }
+
+    [Fact] public async Task OldPositiveCacheIsExplicitlyStaleOnNetworkFailure()
+    {
+        var dir = Path.Combine(Path.GetTempPath(), "enfia-zone-stale-" + Guid.NewGuid().ToString("N")); OnlineZoneService.CacheFolderOverride = dir;
+        try
+        {
+            var now = new DateTime(2026, 12, 18, 12, 0, 0, DateTimeKind.Utc);
+            var h = new Stub { Reply = _ => Circular }; var svc = new OnlineZoneService(new HttpClient(h), TimeSpan.Zero, () => now);
+            var original = await svc.LookupAsync(23.7, 38);
+            now = now.AddDays(8); h.Reply = _ => throw new HttpRequestException("offline");
+            var stale = await svc.LookupAsync(23.7, 38);
+            Assert.True(stale!.IsStale); Assert.True(stale.FromCache); Assert.Equal(original!.RetrievedUtc, stale.RetrievedUtc);
+            Assert.Contains("ΠΑΛΑΙΑ ΤΙΜΗ", OnlineZoneService.Describe(stale));
+        }
+        finally { OnlineZoneService.CacheFolderOverride = null; if (Directory.Exists(dir)) Directory.Delete(dir, true); }
+    }
 }
