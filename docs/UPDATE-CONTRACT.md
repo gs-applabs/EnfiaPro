@@ -1,0 +1,3 @@
+# ENFIA Pro application update contract
+
+Manual update checks with no configured source use the exact official GitHub stable release endpoint. Existing explicit custom manifests remain supported. Automatic checks remain opt-in and require a configured source; no new default background network calls or automatic installation. The official adapter requires the exact canonical installer URL and published SHA-256, rejects ambiguous metadata and never installs a release without the digest. A release-only offer is informational. Existing explicit install confirmation, cancellation and signature checks remain. Rules and legislation updates remain separate, unchanged. Windows acceptance pending.

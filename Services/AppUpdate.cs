@@ -17,7 +17,11 @@ namespace EnfiaPro.Services;
 /// Δεν χρησιμοποιείται PowerShell, ούτε -ExecutionPolicy Bypass· τον installer τον ξεκινά η ίδια η εφαρμογή.
 public enum UpdateStatus { NotConfigured, Throttled, UpToDate, Available, SkippedByUser, Error }
 
-public record UpdateManifest(string Version, string Url, string Sha256, string Notes);
+public record UpdateManifest(string Version, string Url, string Sha256, string Notes)
+{
+    public string? OfficialReleasePage { get; init; }
+    public bool CanInstall => OfficialReleasePage == null || (!string.IsNullOrEmpty(Url) && Regex.IsMatch(Sha256, @"\A[0-9a-fA-F]{64}\z"));
+}
 public record UpdateCheckResult(UpdateStatus Status, string Message, UpdateManifest? Manifest = null);
 
 public class UpdateException : Exception { public UpdateException(string m, Exception? inner = null) : base(m, inner) { } }
@@ -39,6 +43,7 @@ public sealed class VerifiedInstaller : IDisposable
 
 public static class AppUpdateService
 {
+    public const string OfficialSource = "https://api.github.com/repos/gs-applabs/EnfiaPro/releases/latest";
     public const long MaxManifestBytes = 64 * 1024;
     public const long MaxInstallerBytes = 300L * 1024 * 1024;
     public static readonly TimeSpan AutoInterval = TimeSpan.FromHours(24);
@@ -97,6 +102,55 @@ public static class AppUpdateService
         return new UpdateManifest(pv.ToString(3), full, sha.ToLowerInvariant(), notes.Trim());
     }
 
+    // The official GitHub adapter feeds the SAME existing manifest/installer
+    // service; the custom enterprise manifest remains an explicit alternative.
+    public static UpdateManifest ParseOfficialRelease(string json)
+    {
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            var root = doc.RootElement;
+            RejectDuplicateProperties(root);
+            if (root.ValueKind != JsonValueKind.Object ||
+                root.GetProperty("draft").ValueKind != JsonValueKind.False ||
+                root.GetProperty("prerelease").ValueKind != JsonValueKind.False)
+                throw new UpdateException("Μη σταθερή έκδοση.");
+            var tag = root.GetProperty("tag_name").GetString() ?? "";
+            var version = ParseVersion(tag) ?? throw new UpdateException("Μη έγκυρη έκδοση.");
+            if (tag != "v" + version.ToString(3) && tag != version.ToString(3))
+                throw new UpdateException("Μη κανονική ετικέτα έκδοσης.");
+            var name = $"EnfiaPro-Setup-{version.ToString(3)}.exe";
+            var expectedUrl = $"https://github.com/gs-applabs/EnfiaPro/releases/download/{Uri.EscapeDataString(tag)}/{name}";
+            var assets = root.GetProperty("assets");
+            if (assets.ValueKind != JsonValueKind.Array || assets.GetArrayLength() > 200)
+                throw new UpdateException("Μη έγκυρα πακέτα έκδοσης.");
+            foreach (var item in assets.EnumerateArray()) RejectDuplicateProperties(item);
+            var matches = assets.EnumerateArray().Where(a => a.GetProperty("name").GetString() == name).ToArray();
+            var notes = root.TryGetProperty("body", out var n) && n.ValueKind == JsonValueKind.String ? n.GetString() ?? "" : "";
+            var page = $"https://github.com/gs-applabs/EnfiaPro/releases/tag/{Uri.EscapeDataString(tag)}";
+            var fallback = new UpdateManifest(version.ToString(3), "", "", notes) { OfficialReleasePage = page };
+            if (matches.Length != 1) return fallback;
+            var asset = matches[0];
+            if (asset.GetProperty("browser_download_url").GetString() != expectedUrl ||
+                !asset.GetProperty("size").TryGetInt64(out long size) || size <= 0 || size > MaxInstallerBytes)
+                return fallback;
+            string? digest = asset.TryGetProperty("digest", out var d) && d.ValueKind == JsonValueKind.String ? d.GetString() : null;
+            if (digest == null || !Regex.IsMatch(digest, @"\Asha256:[0-9a-fA-F]{64}\z"))
+                return fallback;
+            return new UpdateManifest(version.ToString(3), expectedUrl, digest[7..].ToLowerInvariant(), notes) { OfficialReleasePage = page };
+        }
+        catch (Exception ex) when (ex is JsonException or InvalidOperationException or KeyNotFoundException or ArgumentException)
+        { throw new UpdateException("Μη έγκυρη απάντηση GitHub.", ex); }
+    }
+
+    static void RejectDuplicateProperties(JsonElement element)
+    {
+        if (element.ValueKind != JsonValueKind.Object) throw new UpdateException("Μη έγκυρα μεταδεδομένα.");
+        var keys = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var p in element.EnumerateObject())
+            if (!keys.Add(p.Name)) throw new UpdateException("Διπλό πεδίο μεταδεδομένων.");
+    }
+
     /// Επιτρέπεται: https://… (ή http loopback), και — μόνο όταν η πηγή είναι τοπική/κοινόχρηστη — τοπική διαδρομή. Remote πηγή ΔΕΝ μπορεί να δείξει σε τοπικό αρχείο.
     static string ResolveUrl(string url, string source, SourceKind kind)
     {
@@ -121,7 +175,12 @@ public static class AppUpdateService
         => nowUtc - lastSuccessUtc >= AutoInterval && nowUtc - lastAttemptUtc >= RetryAfterFailure;
 
     // ---------------- έλεγχος ----------------
-    static HttpClient NewClient() => new(new SocketsHttpHandler { AllowAutoRedirect = true, MaxAutomaticRedirections = 5, ConnectTimeout = TimeSpan.FromSeconds(10) }) { Timeout = TimeSpan.FromSeconds(20) };
+    static HttpClient NewClient(bool allowRedirect = true)
+    {
+        var client = new HttpClient(new SocketsHttpHandler { AllowAutoRedirect = allowRedirect, MaxAutomaticRedirections = 5, ConnectTimeout = TimeSpan.FromSeconds(10) }) { Timeout = TimeSpan.FromSeconds(20) };
+        client.DefaultRequestHeaders.UserAgent.ParseAdd("EnfiaPro-Update");
+        return client;
+    }
 
     static async Task<byte[]> ReadLimitedAsync(Stream s, long limit, CancellationToken ct)
     {
@@ -136,13 +195,18 @@ public static class AppUpdateService
         {
             var fi = new FileInfo(loc); if (!fi.Exists) throw new UpdateException("Δεν βρέθηκε το αρχείο: " + loc);
             if (fi.Length > limit) throw new UpdateException("Το αρχείο είναι υπερβολικά μεγάλο: " + Path.GetFileName(loc));
-            return await File.ReadAllBytesAsync(loc, ct);
+            using var input = new FileStream(loc, FileMode.Open, FileAccess.Read, FileShare.Read);
+            return await ReadLimitedAsync(input, limit, ct);
         }
-        using var http = NewClient();
-        using var resp = await http.GetAsync(loc, HttpCompletionOption.ResponseHeadersRead, ct);
+        // ResponseHeadersRead does not cover the response body with HttpClient.Timeout.
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(TimeSpan.FromSeconds(20));
+        using var http = NewClient(allowRedirect: !string.Equals(loc, OfficialSource, StringComparison.Ordinal));
+        using var resp = await http.GetAsync(loc, HttpCompletionOption.ResponseHeadersRead, deadline.Token);
         if (!IsAllowedRemote(resp.RequestMessage!.RequestUri!)) throw new UpdateException("Η πηγή ανακατευθύνθηκε σε μη ασφαλή διεύθυνση.");
         if (!resp.IsSuccessStatusCode) throw new UpdateException($"Η πηγή ενημερώσεων απάντησε HTTP {(int)resp.StatusCode}.");
-        return await ReadLimitedAsync(await resp.Content.ReadAsStreamAsync(ct), limit, ct);
+        if (resp.Content.Headers.ContentLength is long length && length > limit) throw new UpdateException("Η απάντηση της πηγής ενημερώσεων είναι υπερβολικά μεγάλη.");
+        return await ReadLimitedAsync(await resp.Content.ReadAsStreamAsync(deadline.Token), limit, deadline.Token);
     }
 
     /// Ελέγχει την πηγή. manual=true παρακάμπτει τον περιορισμό συχνότητας. Δεν πετά εξαιρέσεις δικτύου — επιστρέφει Status.Error με μήνυμα.
@@ -155,8 +219,10 @@ public static class AppUpdateService
         if (!manual && !ShouldAutoCheck(lastSuccessUtc, lastAttemptUtc, nowUtc)) return new(UpdateStatus.Throttled, "Ο τελευταίος έλεγχος έγινε πρόσφατα.");
         try
         {
-            var bytes = await FetchSmallAsync(src, kind == SourceKind.Remote, MaxManifestBytes, ct);
-            var m = ParseManifest(Encoding.UTF8.GetString(bytes).TrimStart('﻿'), src, kind);
+            bool official = string.Equals(src, OfficialSource, StringComparison.Ordinal);
+            var bytes = await FetchSmallAsync(src, kind == SourceKind.Remote, official ? 2 * 1024 * 1024 : MaxManifestBytes, ct);
+            var json = Encoding.UTF8.GetString(bytes).TrimStart('﻿');
+            var m = official ? ParseOfficialRelease(json) : ParseManifest(json, src, kind);
             var cur = ParseVersion(currentVersion) ?? new Version(0, 0, 0);
             var rem = ParseVersion(m.Version)!;
             if (rem <= cur) return new(UpdateStatus.UpToDate, $"Η εφαρμογή είναι ενημερωμένη (έκδοση {currentVersion}).", m);
@@ -191,6 +257,10 @@ public static class AppUpdateService
     /// Κατεβάζει τον installer σε προσωρινό φάκελο, ελέγχει SHA-256 και υπογραφή. Σε οποιαδήποτε αποτυχία το αρχείο διαγράφεται και δεν επιστρέφεται τίποτα εκτελέσιμο.
     public static async Task<VerifiedInstaller> DownloadAndVerifyAsync(UpdateManifest m, IProgress<int>? progress = null, CancellationToken ct = default)
     {
+        if (!m.CanInstall) throw new UpdateException("Δεν υπάρχει επαληθεύσιμο SHA-256 επίσημου installer.");
+        using var deadline = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        deadline.CancelAfter(TimeSpan.FromMinutes(20));
+        ct = deadline.Token;
         var remote = m.Url.StartsWith("http", StringComparison.OrdinalIgnoreCase);
         var expected = await ExpectedHashAsync(m, remote, ct);
         Directory.CreateDirectory(UpdateDir);
