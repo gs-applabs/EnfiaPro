@@ -50,4 +50,52 @@ public class UserDataTests
         finally { UserData.FolderOverride = null; try { Directory.Delete(b, true); } catch { } try { File.Delete(foreign); File.Delete(evil); } catch { } }
     }
     [Fact] public void Export_WithoutFolder_Throws() { UserData.FolderOverride = Tmp(); try { Assert.Throws<InvalidOperationException>(() => UserData.Export(Tmp() + ".zip")); } finally { UserData.FolderOverride = null; } }
+    [Fact] public void InvalidLaterEntryDoesNotOverwriteEarlierFile()
+    {
+        var b = Tmp(); var zip = Tmp() + ".zip";
+        try
+        {
+            UserData.FolderOverride = b; Directory.CreateDirectory(b);
+            var path = Path.Combine(b, "settings.json"); File.WriteAllText(path, "OLD");
+            using (var z = ZipFile.Open(zip, ZipArchiveMode.Create))
+            {
+                z.CreateEntry("_ENFIAPRO_BACKUP.txt");
+                using (var w = new StreamWriter(z.CreateEntry("settings.json").Open())) w.Write("NEW");
+                using (var w = new StreamWriter(z.CreateEntry("../bad.txt").Open())) w.Write("bad");
+            }
+            Assert.Throws<InvalidOperationException>(() => UserData.Import(zip, true));
+            Assert.Equal("OLD", File.ReadAllText(path));
+        }
+        finally { UserData.FolderOverride = null; try { Directory.Delete(b, true); } catch { } File.Delete(zip); }
+    }
+
+    [Fact] public void ExportInsideDataFolderRejectedWithoutDeletingExistingFile()
+    {
+        var b = Tmp();
+        try
+        {
+            UserData.FolderOverride = b; Directory.CreateDirectory(b);
+            var path = Path.Combine(b, "backup.zip"); File.WriteAllText(path, "OLD");
+            Assert.Throws<InvalidOperationException>(() => UserData.Export(path));
+            Assert.Equal("OLD", File.ReadAllText(path));
+        }
+        finally { UserData.FolderOverride = null; Directory.Delete(b, true); }
+    }
+
+    [Fact] public void DuplicateCaseInsensitiveArchivePathsRejectedBeforeRestore()
+    {
+        var b = Tmp(); var zip = Tmp() + ".zip";
+        try
+        {
+            UserData.FolderOverride = b;
+            using (var z = ZipFile.Open(zip, ZipArchiveMode.Create))
+            {
+                z.CreateEntry("_ENFIAPRO_BACKUP.txt");
+                z.CreateEntry("settings.json"); z.CreateEntry("SETTINGS.JSON");
+            }
+            Assert.Throws<InvalidOperationException>(() => UserData.Import(zip, true));
+            Assert.False(File.Exists(Path.Combine(b, "settings.json")));
+        }
+        finally { UserData.FolderOverride = null; try { Directory.Delete(b, true); } catch { } File.Delete(zip); }
+    }
 }
