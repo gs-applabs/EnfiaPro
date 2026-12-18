@@ -94,12 +94,12 @@ public class SourcesWindow : Window
         if (!string.IsNullOrWhiteSpace(d.Use)) { var u = new TextBlock { Text = d.Use, TextWrapping = TextWrapping.Wrap, FontSize = 11.5 }; u.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush"); sp.Children.Add(u); }
         return sp;
     }
-    static string Badge(LibDoc d) => (d.Verified && !d.BuiltIn ? "✓ " : "") + (d.Edited ? "✎ " : "") + (d.HasPdf ? "📄 " : "") + (d.Kind == "auto" ? "⟳ " : "");
+    static string Badge(LibDoc d) => (d.Verified && !d.BuiltIn ? "✓ " : "") + (d.Edited ? "✎ " : "") + (d.HasPdf ? "📄 " : "") + (d.Kind == "reference" ? "ⓘ " : "") + (d.Kind == "auto" ? "⟳ " : "");
 
     void Select(LibDoc d)
     {
         cur = d; editing = false; text.IsReadOnly = true; text.Text = lib.Read(d); pos = 0; pdf = lib.ReadPdf(d); page = 0; pages = 0;
-        info.Text = $"{text.Text.Length / 1024:N0} KB" + (d.BuiltIn ? " · ενσωματωμένο" : d.Verified ? " · ελεγμένο ✓" : d.Edited ? " · διορθωμένο" : " · μη ελεγμένο");
+        info.Text = $"{text.Text.Length / 1024:N0} KB" + (d.BuiltIn ? (d.Kind == "reference" ? " · παραπομπή — όχι πιστοποιημένο πρωτότυπο" : " · ενσωματωμένο") : d.Verified ? " · ελεγμένο ✓" : d.Edited ? " · διορθωμένο" : " · μη ελεγμένο");
         if (pdfPane.Visibility == Visibility.Visible) Render();
         Buttons();
     }

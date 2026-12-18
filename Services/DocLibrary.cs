@@ -36,7 +36,7 @@ public class DocLibrary
     public List<LibDoc> List()
     {
         var user = LoadIndex().Where(e => File.Exists(Path.Combine(UserFolder, e.File))).Select(ToDoc).ToList();
-        var built = OfflineSources.List().Where(b => user.All(u => u.File != b.File)).Select(b => new LibDoc(b.File, b.Title, b.Use, "builtin", "Data/sources", DateTime.MinValue, false, true, true, b.Pdf != "" && File.Exists(Path.Combine(OfflineSources.Folder, b.Pdf)), b.Pdf));
+        var built = OfflineSources.List().Where(b => user.All(u => u.File != b.File)).Select(b => new LibDoc(b.File, b.Title, b.Use, b.Kind, string.IsNullOrWhiteSpace(b.Source) ? "Data/sources" : b.Source, DateTime.MinValue, false, b.Kind != "reference", true, b.Pdf != "" && File.Exists(Path.Combine(OfflineSources.Folder, b.Pdf)), b.Pdf));
         return user.OrderByDescending(u => u.Imported).Concat(built).ToList();
     }
 

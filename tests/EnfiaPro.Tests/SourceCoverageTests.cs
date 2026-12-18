@@ -77,4 +77,14 @@ public class SourceCoverageTests
         Assert.True(File.Exists(Path.Combine(Sources, "pdf", "FEK-A-130-2025.pdf")));
         Assert.Contains(Index(), i => i.File == "FEK-A-130-2025.md");
     }
+
+    [Fact] public void HistoricalE9ReferencesAreNotCertifiedOriginals()
+    {
+        var entries = EnfiaPro.Services.OfflineSources.List().Where(d => d.Kind == "reference").ToArray();
+        Assert.Equal(4, entries.Length);
+        Assert.All(entries, d => { Assert.Empty(d.Pdf); Assert.StartsWith("https://", d.Source); });
+        var docs = new EnfiaPro.Services.DocLibrary().List().Where(d => d.BuiltIn && d.Kind == "reference").ToArray();
+        Assert.Equal(4, docs.Length);
+        Assert.All(docs, d => { Assert.False(d.Verified); Assert.False(d.HasPdf); });
+    }
 }
