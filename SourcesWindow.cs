@@ -36,6 +36,7 @@ public class SourcesWindow : Window
     {
         this.rules = rules ?? RulesRepository.Load();
         Title = "Νομικές πηγές και έγγραφα (εκτός σύνδεσης)"; Width = 1280; Height = 780; WindowStartupLocation = WindowStartupLocation.CenterOwner;
+        SizeChanged += (_, e) => FitColumns(e.NewSize.Width);
         SetResourceReference(BackgroundProperty, "BgBrush"); SetResourceReference(ForegroundProperty, "FgBrush");
         var dock = new DockPanel { Margin = new Thickness(12) };
         var top = new WrapPanel { Margin = new Thickness(0, 0, 0, 8) };
@@ -203,6 +204,14 @@ public class SourcesWindow : Window
     }
 
     public void DevShowPdf() { if (pdfPane.Visibility != Visibility.Visible) TogglePdf(); }
+
+    /// Σε στενό παράθυρο (μικρή οθόνη) στενεύουν λίστα και προβολή PDF, ώστε να μένει αναγνώσιμη η στήλη του κειμένου.
+    internal void FitColumns(double width)
+    {
+        list.Width = width < 1200 ? 260 : 360;
+        pdfPane.Width = Math.Clamp(width - list.Width - 360, 380, 520);
+    }
+    internal (double List, double Pdf) ColumnWidths => (list.Width, pdfPane.Width);
 
     void TogglePdf()
     {
