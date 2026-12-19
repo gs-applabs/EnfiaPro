@@ -25,6 +25,9 @@ if ($config.runtimeOptions.tfm -ne 'net11.0' -or $desktop.Count -ne 1 -or
     -not ([string]$desktop[0].version).StartsWith('11.0.')) {
     throw 'Refusing installer: published payload must target .NET 11 Windows Desktop.'
 }
+# Files the installer may overwrite; it backs exactly these up so a failed upgrade can be undone.
+$manifest = @(Get-ChildItem -LiteralPath $published -Recurse -File | ForEach-Object { $_.FullName.Substring($published.Length + 1) } | Sort-Object)
+[IO.File]::WriteAllLines((Join-Path $PSScriptRoot 'rollback-manifest.txt'), [string[]]$manifest, [Text.UTF8Encoding]::new($true))
 $sourceUi = Join-Path $root 'libs/Opsis.UI.Wpf.dll'
 $shippedUi = Join-Path $published 'Opsis.UI.Wpf.dll'
 $sourceHash = (Get-FileHash -LiteralPath $sourceUi -Algorithm SHA256).Hash

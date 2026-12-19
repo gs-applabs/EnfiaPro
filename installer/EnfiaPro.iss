@@ -15,7 +15,12 @@
 #define LatestUrl "https://builds.dotnet.microsoft.com/dotnet/WindowsDesktop/" + RuntimeMajor + ".0/latest.version"
 
 [Setup]
+#ifdef IsolatedTest
+; Μόνο για τη δοκιμή αποτυχίας εγκατάστασης: άλλη ταυτότητα, χωρίς δικαιώματα διαχειριστή. Δεν διανέμεται ποτέ.
+AppId={{B6E2C1D4-5A7F-4C3E-9D21-7E4A8F0C1B35}-isolated-test
+#else
 AppId={{B6E2C1D4-5A7F-4C3E-9D21-7E4A8F0C1B35}
+#endif
 AppName={#AppName}
 AppVersion={#AppVersion}
 AppPublisher=ΕΝΦΙΑ Pro
@@ -26,7 +31,11 @@ OutputBaseFilename=EnfiaPro-Setup-{#AppVersion}
 OutputDir=output
 Compression=lzma2
 SolidCompression=yes
+#ifdef IsolatedTest
+PrivilegesRequired=lowest
+#else
 PrivilegesRequired=admin
+#endif
 CloseApplications=yes
 RestartApplications=no
 ArchitecturesAllowed=x64compatible
@@ -45,6 +54,7 @@ Name: "greek"; MessagesFile: "Greek.isl"
 Name: "desktopicon"; Description: "Δημιουργία συντόμευσης στην &επιφάνεια εργασίας"; Flags: unchecked
 
 [Files]
+Source: "rollback-manifest.txt"; Flags: dontcopy
 Source: "..\publish\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
 
 [Icons]
@@ -172,7 +182,7 @@ begin
   Result := True;
 end;
 
-function PrepareToInstall(var NeedsRestart: Boolean): String;
+function PrepareRuntime(var NeedsRestart: Boolean): String;
 var
   ResultCode: Integer;
 begin
@@ -196,4 +206,146 @@ begin
     NeedsRestart := True                                          // απαιτείται επανεκκίνηση
   else if (ResultCode <> 0) and (ResultCode <> 1638) then         // 1638 = υπάρχει ήδη νεότερη έκδοση
     Result := 'Η εγκατάσταση του Microsoft .NET Desktop Runtime απέτυχε (κωδικός ' + IntToStr(ResultCode) + ').';
+end;
+
+// ---------------------------------------------------------------------------
+// Αυτόματη αναίρεση αποτυχημένης αναβάθμισης. Το Inno Setup σβήνει μόνο όσα αρχεία δημιούργησε, όχι όσα
+// αντικατέστησε. Γι' αυτό κρατάμε αντίγραφο των αρχείων της εφαρμογής πριν την αντιγραφή. Το journal.txt
+// γράφεται μόνο όταν το αντίγραφο είναι πλήρες· αν η εγκατάσταση διακοπεί απότομα, η επόμενη το επαναφέρει.
+var
+  RollbackDir, AppDir: String;
+  BackupReady, Installed: Boolean;
+
+function SafeRelative(const Name: String): Boolean;
+begin
+  Result := (Name <> '') and (Pos('..', Name) = 0) and (Pos(':', Name) = 0) and (Pos('/', Name) = 0) and (Name[1] <> '\');
+end;
+
+function SameFile(const A, B: String): Boolean;
+begin
+  Result := False;
+  try
+    Result := FileExists(A) and FileExists(B) and (GetSHA256OfFile(A) = GetSHA256OfFile(B));
+  except
+  end;
+end;
+
+// Επιστρέφει True μόνο αν επανήλθαν όλα· αλλιώς το αντίγραφο διατηρείται.
+function RestoreFromJournal: Boolean;
+var
+  Names: TArrayOfString;
+  I: Integer;
+  Source, Target: String;
+begin
+  Result := LoadStringsFromFile(RollbackDir + '\journal.txt', Names);
+  if not Result then Exit;
+  for I := 0 to GetArrayLength(Names) - 1 do
+  begin
+    if not SafeRelative(Names[I]) then
+    begin
+      Log('Rollback: rejected entry ' + Names[I]);
+      Result := False;
+      Continue;
+    end;
+    Source := RollbackDir + '\files\' + Names[I];
+    Target := AppDir + '\' + Names[I];
+    if SameFile(Source, Target) then Continue;
+    ForceDirectories(ExtractFileDir(Target));
+    if CopyFile(Source, Target, False) then Log('Rollback: restored ' + Names[I])
+    else
+    begin
+      Log('Rollback: FAILED to restore ' + Names[I]);
+      Result := False;
+    end;
+  end;
+  if Result then
+  begin
+    DeleteFile(RollbackDir + '\journal.txt');
+    DelTree(RollbackDir, True, True, True);
+    Log('Rollback: previous installation restored');
+  end
+  else Log('Rollback: incomplete, backup kept in ' + RollbackDir);
+end;
+
+function BackupPrevious: String;
+var
+  Names, Saved: TArrayOfString;
+  I, N, Count: Integer;
+  Source, Target: String;
+begin
+  Result := '';
+  AppDir := RemoveBackslashUnlessRoot(ExpandConstant('{app}'));
+  RollbackDir := AppDir + '.rollback';
+  if FileExists(RollbackDir + '\journal.txt') then
+  begin
+    Log('Rollback: interrupted installation found, recovering first');
+    if not RestoreFromJournal then
+    begin
+      Result := 'Μια προηγούμενη εγκατάσταση διακόπηκε και δεν ήταν δυνατό να αναιρεθεί. Κλείστε την εφαρμογή και δοκιμάστε ξανά. Το αντίγραφο βρίσκεται στο: ' + RollbackDir;
+      Exit;
+    end;
+  end;
+  if not FileExists(AppDir + '\{#AppExe}') then Exit;   // νέα εγκατάσταση
+  DelTree(RollbackDir + '\files', True, True, True);    // ημιτελές παλιό αντίγραφο χωρίς journal
+  ExtractTemporaryFile('rollback-manifest.txt');
+  if not LoadStringsFromFile(ExpandConstant('{tmp}\rollback-manifest.txt'), Names) then
+  begin
+    Result := 'Δεν διαβάστηκε η λίστα αρχείων της εγκατάστασης.';
+    Exit;
+  end;
+  N := GetArrayLength(Names);
+  SetArrayLength(Names, N + 2);
+  Names[N] := 'unins000.exe';
+  Names[N + 1] := 'unins000.dat';
+  SetArrayLength(Saved, N + 2);
+  Count := 0;
+  for I := 0 to N + 1 do
+  begin
+    Source := AppDir + '\' + Names[I];
+    if not SafeRelative(Names[I]) or not FileExists(Source) then Continue;
+    Target := RollbackDir + '\files\' + Names[I];
+    ForceDirectories(ExtractFileDir(Target));
+    if not CopyFile(Source, Target, False) then
+    begin
+      Result := 'Δεν ήταν δυνατό να κρατηθεί αντίγραφο της τωρινής εγκατάστασης (' + Names[I] + '). Δεν άλλαξε τίποτα.';
+      Exit;
+    end;
+    Saved[Count] := Names[I];
+    Count := Count + 1;
+  end;
+  SetArrayLength(Saved, Count);
+  if not SaveStringsToUTF8File(RollbackDir + '\journal.txt', Saved, False) then
+  begin
+    Result := 'Δεν ήταν δυνατό να καταγραφεί το αντίγραφο ασφαλείας. Δεν άλλαξε τίποτα.';
+    Exit;
+  end;
+  BackupReady := True;
+end;
+
+function PrepareToInstall(var NeedsRestart: Boolean): String;
+begin
+#ifdef IsolatedTest
+  Result := '';
+#else
+  Result := PrepareRuntime(NeedsRestart);
+#endif
+  if Result = '' then Result := BackupPrevious;
+end;
+
+procedure CurStepChanged(CurStep: TSetupStep);
+begin
+  if CurStep = ssPostInstall then
+  begin
+    Installed := True;
+    if BackupReady then
+    begin
+      DeleteFile(RollbackDir + '\journal.txt');
+      DelTree(RollbackDir, True, True, True);
+    end;
+  end;
+end;
+
+procedure DeinitializeSetup;
+begin
+  if BackupReady and not Installed then RestoreFromJournal;
 end;

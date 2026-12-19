@@ -11,3 +11,4 @@ tests/**/obj/
 *.user
 ενφια-08-10-26/
 release/
+installer/rollback-manifest.txt
