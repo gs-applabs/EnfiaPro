@@ -12,6 +12,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Resource Include="Assets\app.png" />
+    <None Include="Assets\intro\*" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Update="Data\**\*" CopyToOutputDirectory="PreserveNewest" />
     <None Include="EnfiaPro-AI-Update.bat" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <None Update="Data\*.json" CopyToOutputDirectory="PreserveNewest" />
@@ -23,6 +24,7 @@
   <ItemGroup>
     <PackageReference Include="ClosedXML" Version="0.105.1" />
     <PackageReference Include="Docnet.Core" Version="2.6.0" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2903.40" />
   </ItemGroup>
   <PropertyGroup>
     <OpsisWpfDll Condition="'$(OpsisWpfDll)' == ''">$(MSBuildProjectDirectory)/libs/Opsis.UI.Wpf.dll</OpsisWpfDll>

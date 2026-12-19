@@ -63,6 +63,8 @@ Name: "{group}\Απεγκατάσταση του {#AppName}"; Filename: "{uninst
 Name: "{autodesktop}\{#AppName}"; Filename: "{app}\{#AppExe}"; Tasks: desktopicon
 
 [Run]
+; Προαιρετική εισαγωγή (χωρίς nowait: παίζει πριν από την εκκίνηση· παραλείπεται και κλείνει μόνη της το αργότερο σε 22 δευτ.)
+Filename: "{app}\{#AppExe}"; Parameters: "--installer-intro"; Description: "Προβολή της εισαγωγής του ΕΝΦΙΑ Pro (15 δευτ.)"; Flags: postinstall skipifsilent runasoriginaluser
 Filename: "{app}\{#AppExe}"; Description: "Εκκίνηση του {#AppName}"; Flags: nowait postinstall skipifsilent
 ; Αυτόματη ενημέρωση από την ίδια την εφαρμογή (/SILENT /RELAUNCH=1): ανοίγει ξανά την εφαρμογή με τα δικαιώματα του χρήστη (όχι του διαχειριστή)
 Filename: "{app}\{#AppExe}"; Flags: nowait runasoriginaluser; Check: RelaunchAfterUpdate

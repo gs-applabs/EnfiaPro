@@ -7,6 +7,12 @@ public partial class App : Application
 {
     protected override void OnStartup(StartupEventArgs e)
     {
+        // προαιρετική εισαγωγή του installer: μόνο το παράθυρο του video, χωρίς κύριο παράθυρο, ρυθμίσεις ή δίκτυο
+        if (e.Args.Contains("--installer-intro"))
+        {
+            try { MainWindow = new IntroWindow(); ShutdownMode = ShutdownMode.OnMainWindowClose; MainWindow.Show(); } catch { Shutdown(); }
+            return;
+        }
         try { UserData.RecoverPendingRestore(); }
         catch (Exception ex)
         {
@@ -29,7 +35,7 @@ public partial class App : Application
         };
         // χωρίς παράθυρο: «EnfiaPro.exe --ai-package» ελέγχει νέους νόμους και φτιάχνει πακέτο ανάλυσης για το Claude (το χρησιμοποιεί το EnfiaPro-AI-Update.bat)
         if (e.Args.Contains("--ai-package"))
-        {   // ΔΕΝ καλείται το base.OnStartup (θα άνοιγε το κύριο παράθυρο)· η εφαρμογή κλείνει με ρητό Shutdown μόλις τελειώσει
+        {   // δεν ανοίγει κύριο παράθυρο· η εφαρμογή κλείνει με ρητό Shutdown μόλις τελειώσει
             ShutdownMode = ShutdownMode.OnExplicitShutdown;
             _ = Task.Run(async () =>
             {
@@ -38,6 +44,7 @@ public partial class App : Application
             return;
         }
         base.OnStartup(e);
+        new MainWindow().Show();   // χωρίς StartupUri στο App.xaml, ώστε η εισαγωγή του installer και το --ai-package να μην ανοίγουν το κύριο παράθυρο
         // εργαλείο ελέγχου εμφάνισης (QA): ENFIA_SHOT="σελίδα|θέμα|αρχείο.png" – αποθηκεύει στιγμιότυπο και κλείνει (π.χ. inh|Dark|C:\tmp\a.png)
         var bench = Environment.GetEnvironmentVariable("ENFIA_BENCH");
         if (!string.IsNullOrWhiteSpace(bench))
