@@ -1,6 +1,6 @@
 # Windows CI only. Installs two exact source builds in an isolated directory and
-# verifies a version-changing upgrade and explicit reinstall of the prior package.
-# This is NOT a test of automatic rollback after a failing installer.
+# verifies a failed upgrade (rolled back automatically), a version-changing upgrade and
+# an explicit reinstall of the prior package.
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$BaselineSetup,
@@ -66,6 +66,28 @@ function Install-Package([string]$Setup,[string]$Payload,[string]$Phase,[version
     Assert-Payload $Payload $Version
     $results.Add([pscustomobject]@{ phase=$Phase; version=$Version.ToString(); exitCode=$process.ExitCode; setupSha256=(Get-FileHash -LiteralPath $Setup -Algorithm SHA256).Hash; installedDllSha256=(Get-FileHash -LiteralPath (Join-Path $install 'EnfiaPro.dll') -Algorithm SHA256).Hash; userDataPreserved=$true })
 }
+# Failure injection without any test hook in the installer: a file installed after the main
+# binaries is held open, so the upgrade aborts with some files already replaced.
+function Test-FailedUpgrade([string]$Setup,[string]$Payload,[version]$Version) {
+    $log = Join-Path $EvidenceDirectory '02-failed-upgrade.log'
+    $arguments = @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-','/NOCLOSEAPPLICATIONS',"/DIR=""$install""","/LOG=""$log""")
+    $lock = [IO.File]::Open((Join-Path $install 'Opsis.UI.Wpf.dll'), 'Open', 'Read', 'Read')
+    try {
+        $process = Start-Process -FilePath $Setup -ArgumentList $arguments -PassThru
+        if (!$process.WaitForExit(300000)) {
+            Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
+            throw 'Installer timed out: 02-failed-upgrade'
+        }
+    } finally { $lock.Dispose() }
+    if ($process.ExitCode -eq 0) { throw 'The injected failure did not fail the upgrade.' }
+    if (!(Select-String -LiteralPath $log -SimpleMatch 'Rollback: restored EnfiaPro.dll' -Quiet)) {
+        throw 'The upgrade failed before replacing files, or rollback did not run.'
+    }
+    Assert-Payload $Payload $Version
+    if (Test-Path -LiteralPath "$install.rollback") { throw 'Rollback staging was left behind after a complete restore.' }
+    $results.Add([pscustomobject]@{ phase='02-failed-upgrade'; version=$Version.ToString(); exitCode=$process.ExitCode; setupSha256=(Get-FileHash -LiteralPath $Setup -Algorithm SHA256).Hash; installedDllSha256=(Get-FileHash -LiteralPath (Join-Path $install 'EnfiaPro.dll') -Algorithm SHA256).Hash; userDataPreserved=$true })
+}
+
 try {
     if ($BaselineVersion -ge $CandidateVersion) { throw 'Acceptance requires a strictly older baseline version.' }
     Assert-SetupHash $BaselineSetup
@@ -74,9 +96,10 @@ try {
     $newHash = (Get-FileHash -LiteralPath (Join-Path $CandidatePayload 'EnfiaPro.dll') -Algorithm SHA256).Hash
     if ($oldHash -eq $newHash) { throw 'Baseline and candidate binaries are identical; no replacement can be certified.' }
     Install-Package $BaselineSetup $BaselinePayload '01-baseline' $BaselineVersion
-    Install-Package $CandidateSetup $CandidatePayload '02-version-upgrade' $CandidateVersion
-    Install-Package $BaselineSetup $BaselinePayload '03-explicit-reinstall' $BaselineVersion
-    Write-Host 'PASS: version-changing upgrade and explicit prior-package reinstall; full expected payload, registry version and user sentinel verified.'
+    Test-FailedUpgrade $CandidateSetup $BaselinePayload $BaselineVersion
+    Install-Package $CandidateSetup $CandidatePayload '03-version-upgrade' $CandidateVersion
+    Install-Package $BaselineSetup $BaselinePayload '04-explicit-reinstall' $BaselineVersion
+    Write-Host 'PASS: failed-upgrade rollback, version-changing upgrade and explicit prior-package reinstall; full expected payload, registry version and user sentinel verified.'
 } finally {
     ConvertTo-Json -InputObject @($results.ToArray()) -Depth 4 | Set-Content -LiteralPath (Join-Path $EvidenceDirectory 'acceptance.json') -Encoding utf8
     $uninstaller = Get-ChildItem -LiteralPath $install -Filter 'unins*.exe' -ErrorAction SilentlyContinue | Select-Object -First 1
