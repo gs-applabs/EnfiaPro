@@ -1,6 +1,6 @@
 # ΕΝΦΙΑ Pro — Οδηγός μεταφοράς σε άλλον υπολογιστή και συνέχισης της ανάπτυξης
 
-Έκδοση: **3.1.0** · κανόνες `Data/rules.json` **2026.64** · 863 αυτοματοποιημένοι έλεγχοι · 21/10/2026
+Έκδοση: **3.2.0** · κανόνες `Data/rules.json` **2026.64** · 1018 αυτοματοποιημένοι έλεγχοι · 19/12/2026
 Αρχεία πλαισίου: `ROADMAP.md` (τι μένει, ενημερώνεται σε κάθε αλλαγή) · `ENFIA_PROJECT_CONTEXT.md` (πλήρες πλαίσιο/νομοθεσία) · `Data/docs/changelog.md` (ιστορικό εκδόσεων) · `Data/docs/help.md`, `instructions.md` (οδηγίες χρήστη) · `SOURCES_RESEARCH.md`.
 
 ---
@@ -36,7 +36,7 @@
 Expand-Archive EnfiaPro-2.9.9-source.zip -DestinationPath C:\Dev\EnfiaPro
 cd C:\Dev\EnfiaPro
 
-# 2. Έλεγχος υγείας (πρέπει: 0 Error(s) και Passed: 863 (διαρκεί ~15 s))
+# 2. Έλεγχος υγείας (πρέπει: 0 Error(s) και Passed: 1018 (διαρκεί ~15 s))
 dotnet build -v q
 dotnet test tests/EnfiaPro.Tests
 
@@ -99,8 +99,8 @@ cd installer; & "$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe" "/DAppVersion
 ## 11. Πρώτος έλεγχος μετά τη μεταφορά (checklist)
 - [ ] `dotnet --list-sdks` δείχνει 11.x
 - [ ] `dotnet build -v q` → 0 Error(s), 0 Warning(s)
-- [ ] `dotnet test tests/EnfiaPro.Tests` → Passed: 863 (διαρκεί ~15 s), Failed: 0
-- [ ] Η εφαρμογή ανοίγει· πλευρικό μενού: έκδοση v3.1.0
+- [ ] `dotnet test tests/EnfiaPro.Tests` → Passed: 1018 (διαρκεί ~15 s), Failed: 0
+- [ ] Η εφαρμογή ανοίγει· πλευρικό μενού: έκδοση v3.2.0
 - [ ] Εργαλεία → «Νομικές πηγές…»: εμφανίζονται ~90 έγγραφα· «Προβολή PDF» ανοίγει τα ΦΕΚ
 - [ ] (OCR) «Λήψη ΦΕΚ…» με `Α΄ 50/1986` κατεβάζει και διαβάζει το ΦΕΚ
 - [ ] Κληρονομιά με θάνατο 01/06/1999, παιδί, νέος αγρότης: εμφανίζονται γεωργικά αφορολόγητα στα αποτελέσματα

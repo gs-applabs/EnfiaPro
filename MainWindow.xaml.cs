@@ -522,6 +522,7 @@ public partial class MainWindow : Window
                 try { var dp = RuleDraft.Save(rep.Alerts); Status.Text += " Δημιουργήθηκε σχέδιο κανόνων: " + dp; } catch { }
             }
             else if (!silent) Status.Text = "Δεν βρέθηκαν νέες τροποποιήσεις.";
+            if (Host.Content is DashboardView && Host.Visibility == Visibility.Visible) Show("dash"); // η κάρτα «Νομοθεσία» έδειχνε την παλιά κατάσταση
         }
         catch (Exception ex) { TxtLawStatus.Text = "Αδυναμία ελέγχου τροποποιήσεων: " + ex.Message; if (!silent) Status.Text = TxtLawStatus.Text; }
         finally { lawCheckRunning = false; Busy.Visibility = Visibility.Collapsed; }
