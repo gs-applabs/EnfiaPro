@@ -60,7 +60,7 @@ public class DeadlinesWindow : Window
     void Instalments_Click(object s, RoutedEventArgs e)
     {
         var tax = Prompt("Συνολικός ΕΝΦΙΑ της πράξης προσδιορισμού (€):", "") ; if (tax == null) return;
-        if (!decimal.TryParse(tax.Replace(',', '.'), NumberStyles.Number, CultureInfo.InvariantCulture, out var t) || t <= 0) { Dlg.Show("Μη έγκυρο ποσό.", Title); return; }
+        if (!Services.GreekNumber.TryParse(tax, out var t) || t <= 0) { Dlg.Show("Μη έγκυρο ποσό.", Title); return; }
         var iss = Prompt("Ημερομηνία έκδοσης της πράξης (ηη/μμ/εεεε):", DateTime.Today.ToString("dd/MM/yyyy")); if (iss == null) return;
         if (!DateTime.TryParseExact(iss, "d/M/yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d)) { Dlg.Show("Μη έγκυρη ημερομηνία.", Title); return; }
         var added = DeadlineService.AddInstalments(t, d, d.Year);

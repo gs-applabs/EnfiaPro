@@ -51,6 +51,8 @@ public partial class MainWindow : Window
     }
     async void AppUpdate_Click(object s, RoutedEventArgs e) => await AppUpdate(true);
 
+    /// Το Items.Refresh() ρίχνει εξαίρεση όσο κάποιο κελί του πίνακα είναι σε επεξεργασία· πρώτα κλείνει η επεξεργασία.
+    void RefreshGrid() { Grid.CommitEdit(DataGridEditingUnit.Row, true); Grid.Items.Refresh(); }
     void BuildServices() { cv = new(cfg.Commercial); zones = new(cfg.Zones); admin = new(cfg.Admin); }
 
     // ---------- Πλοήγηση ----------
@@ -216,8 +218,9 @@ public partial class MainWindow : Window
     void AskZoneAndCache(PropertyItem p, List<string> lines, List<string> missing)
     {
         var txt = PromptWindow.Ask(this, "Τιμή ζώνης", "Δεν υπάρχει αποθηκευμένη ζώνη για αυτό το σημείο. Δώστε την τιμή ζώνης (€/τ.μ.) από το valuemaps.gov.gr ή το πιστοποιητικό αντικειμενικής αξίας· θα αποθηκευτεί τοπικά μόνο αν υπάρχει πραγματικό περίγραμμα τοπογραφικού (όχι επίσημο όριο ζώνης).", "");
-        if (txt != null && double.TryParse(txt.Replace(',', '.'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var price) && double.IsFinite(price) && price > 0)
+        if (txt != null && GreekNumber.TryParse(txt, out var typed) && typed > 0)
         {
+            var price = (double)typed;
             p.ZonePrice = price; if (p.Kind == PropKind.Land && p.UnitValue <= 0) p.UnitValue = price;
             try
             {
@@ -269,7 +272,7 @@ public partial class MainWindow : Window
         }
         catch (Exception ex) { missing.Add("ΕΝΦΙΑ: " + ex.Message); }
         lines.Add("ΚΑΕΚ: δεν υπάρχει δημόσιο API ακινήτου από ΚΑΕΚ· η εκτίμηση βασίζεται στις συντεταγμένες του τοπογραφικού" + (string.IsNullOrWhiteSpace(p.Kaek) ? "." : $" (ΚΑΕΚ {p.Kaek} καταχωρισμένος για την τεκμηρίωση)."));
-        Grid.Items.Refresh(); MarkDirty();
+        RefreshGrid(); MarkDirty();
         Dlg.Show(string.Join(Environment.NewLine, lines) + (missing.Count > 0 ? Environment.NewLine + Environment.NewLine + "Δεν ολοκληρώθηκαν:" + Environment.NewLine + string.Join(Environment.NewLine, missing.Select(m => "• " + m)) : ""),
                  "Αυτόματη εκτίμηση από τοπογραφικό", MessageBoxButton.OK, missing.Count > 0 ? MessageBoxImage.Warning : MessageBoxImage.Information);
         Status.Text = lines[0];
@@ -341,7 +344,7 @@ public partial class MainWindow : Window
             { Status.Text = "Η αναζήτηση δεν εφαρμόστηκε: άλλαξε το ακίνητο, το σημείο ή το έτος."; return; }
             if (z == null) { Status.Text = "Το σημείο δεν ανήκει σε περιοχή με αντικειμενικές αξίες (ΑΠΑΑ)."; return; }
             if (!ConfirmOnlineZoneValue(z)) { Status.Text = "Η τιμή ζώνης δεν εφαρμόστηκε."; return; }
-            lastZone = z; PushUndo(); p.ZonePrice = z.Price; if (string.IsNullOrEmpty(p.Unit) && z.Unit != "") p.Unit = z.Unit; Grid.Items.Refresh(); MarkDirty();
+            lastZone = z; PushUndo(); p.ZonePrice = z.Price; if (string.IsNullOrEmpty(p.Unit) && z.Unit != "") p.Unit = z.Unit; RefreshGrid(); MarkDirty();
             Status.Text = OnlineZoneService.Describe(z);
         }
         catch (Exception ex) { Status.Text = "Σφάλμα ανάκτησης ζώνης από τον χάρτη ΑΑΔΕ: " + ex.Message; }
@@ -362,7 +365,7 @@ public partial class MainWindow : Window
             if (h == null) { _ = OnlineZoneClick(p, x, y); return; }
             if (!ConfirmLocalZone(h)) { Status.Text = "Η τιμή ζώνης δεν εφαρμόστηκε."; return; }
             PushUndo(); p.ZonePrice = h.Price; if (string.IsNullOrEmpty(p.Unit)) p.Unit = h.Unit;
-            Grid.Items.Refresh(); MarkDirty();
+            RefreshGrid(); MarkDirty();
             Status.Text = $"{h.Kind}: {h.Price:N0} €/τ.μ. ({h.Unit}, {h.File}) {h.Note}" + (h.OutOfZoneFallback ? " ⚠ εκτός ζώνης" : "");
         }
         catch (Exception ex) { Status.Text = "Σφάλμα ζωνών: " + ex.Message; }
@@ -377,7 +380,7 @@ public partial class MainWindow : Window
         PushUndo(); var (c, w) = admin.ResolvePolygon(pts);
         p.Region = c.GetValueOrDefault("REGION", p.Region); p.Unit = c.GetValueOrDefault("COUNTY", p.Unit);
         p.Municipality = c.GetValueOrDefault("MUNICIPALITY", p.Municipality); p.Community = c.GetValueOrDefault("COMMUNITY", p.Community);
-        if (c.Count > 0) { Grid.Items.Refresh(); MarkDirty(); }
+        if (c.Count > 0) { RefreshGrid(); MarkDirty(); }
         Status.Text = $"{p.Region} / {p.Unit} / {p.Municipality} / {p.Community} " + string.Join(" ", w.Select(x => "⚠ " + x));
     }
 
@@ -388,7 +391,7 @@ public partial class MainWindow : Window
     {
         if (Grid.SelectedItem is not PropertyItem it || it.Kind != PropKind.Building) { Status.Text = "Επιλέξτε πρώτα μια γραμμή τύπου «Κτίσμα»."; return; }
         PushUndo(); var w = new ResidenceValueWindow(rules, it, Year) { Owner = this };
-        if (w.ShowDialog() == true) { Grid.Items.Refresh(); MarkDirty(); Status.Text = "Η αντικειμενική αξία ενημερώθηκε από τον τύπο του άρθρου 6 παρ.8.1."; }
+        if (w.ShowDialog() == true) { RefreshGrid(); MarkDirty(); Status.Text = "Η αντικειμενική αξία ενημερώθηκε από τον τύπο του άρθρου 6 παρ.8.1."; }
     }
 
     /// Έλεγχος εκδοχής εντύπου Ε9 ανά έτος: για έτη πριν το 2023 η διάταξη του εντύπου ήταν διαφορετική από αυτή που εξάγει η εφαρμογή.
@@ -451,7 +454,7 @@ public partial class MainWindow : Window
     {
         Grid.CommitEdit(DataGridEditingUnit.Row, true); PushUndo();
         new E9CheckWindow(rules, props, zones, admin, cv, ReadHousehold(), Year, AfmBox.Text.Trim(), E9RepAfm.Text.Trim()) { Owner = this }.ShowDialog();
-        Grid.Items.Refresh();
+        RefreshGrid();
     }
 
     // ---------- ΕΝΦΙΑ ----------
@@ -496,8 +499,10 @@ public partial class MainWindow : Window
     // ---------- Έλεγχος τροποποιήσεων νομοθεσίας ----------
     async void LawCheck_Click(object s, RoutedEventArgs e) => await RunLawCheck(silent: false);
 
+    bool lawCheckRunning;
     async Task RunLawCheck(bool silent)
     {
+        if (lawCheckRunning) { if (!silent) Status.Text = "Ο έλεγχος νόμων εκτελείται ήδη…"; return; }
         if (!System.Net.NetworkInformation.NetworkInterface.GetIsNetworkAvailable())
         {   // εκτός σύνδεσης: η εφαρμογή λειτουργεί κανονικά με τις τοπικές πηγές (Data\sources) και τη βάση κανόνων
             TxtLawStatus.Text = "Εκτός σύνδεσης: ο έλεγχος νέων νόμων θα γίνει όταν υπάρξει σύνδεση. Η εφαρμογή λειτουργεί κανονικά με την ενσωματωμένη βάση κανόνων και τις τοπικές νομικές πηγές.";
@@ -506,7 +511,7 @@ public partial class MainWindow : Window
         }
         try
         {
-            TxtLawStatus.Text = "Έλεγχος νέων νόμων και εγκυκλίων…"; Busy.Visibility = Visibility.Visible;
+            lawCheckRunning = true; TxtLawStatus.Text = "Έλεγχος νέων νόμων και εγκυκλίων…"; Busy.Visibility = Visibility.Visible;
             var svc = new LawWatchService(rules); using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(3));
             var rep = await Task.Run(() => svc.CheckAsync(cts.Token), cts.Token); // εκτός νήματος UI: το τρέξιμο/ανάλυση κειμένων δεν παγώνει την εφαρμογή
             ListAlerts.ItemsSource = rep.Alerts; ListAlerts.Visibility = rep.Alerts.Count > 0 ? Visibility.Visible : Visibility.Collapsed; UpdateBadge();
@@ -519,7 +524,7 @@ public partial class MainWindow : Window
             else if (!silent) Status.Text = "Δεν βρέθηκαν νέες τροποποιήσεις.";
         }
         catch (Exception ex) { TxtLawStatus.Text = "Αδυναμία ελέγχου τροποποιήσεων: " + ex.Message; if (!silent) Status.Text = TxtLawStatus.Text; }
-        finally { Busy.Visibility = Visibility.Collapsed; }
+        finally { lawCheckRunning = false; Busy.Visibility = Visibility.Collapsed; }
     }
     /// Ανάλυση της επιλεγμένης εκκρεμότητας (άρθρο κώδικα, ενέργεια, ποσά, ισχύς, ενότητες κανόνων, προτάσεις αλλαγής).
     void ListAlerts_SelectionChanged(object s, SelectionChangedEventArgs e)
@@ -536,7 +541,9 @@ public partial class MainWindow : Window
     void LawOpen_Click(object s, RoutedEventArgs e)
     {
         if (ListAlerts.SelectedItem is not LawAlert a || string.IsNullOrWhiteSpace(a.Url)) { Status.Text = "Η εγγραφή δεν έχει σύνδεσμο."; return; }
-        System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(a.Url) { UseShellExecute = true });
+        if (!Uri.TryCreate(a.Url, UriKind.Absolute, out var link) || (link.Scheme != Uri.UriSchemeHttps && link.Scheme != Uri.UriSchemeHttp)) { Status.Text = "Ο σύνδεσμος της εγγραφής δεν είναι διεύθυνση ιστού."; return; }
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(link.AbsoluteUri) { UseShellExecute = true }); }
+        catch (Exception ex) { Status.Text = "Δεν άνοιξε ο σύνδεσμος: " + ex.Message; }
     }
 
     // ---------- Βάση κανόνων ----------

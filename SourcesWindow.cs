@@ -60,8 +60,8 @@ public class SourcesWindow : Window
         var ab = new WrapPanel { Margin = new Thickness(0, 4, 0, 0) }; foreach (var bt in new[] { bAdjAuto, bAdjReset, bOcrPage }) { bt.Margin = new Thickness(0, 0, 6, 4); ab.Children.Add(bt); } adj.Children.Add(ab);
         adj.Children.Add(Ui.Muted(new TextBlock { Text = "Για ξεθωριασμένα γράμματα: αυξήστε αντίθεση, μειώστε gamma ή δοκιμάστε «Ασπρόμαυρο» όπως στα παλιά φιλμ. Το «OCR σελίδας» διαβάζει την εικόνα όπως τη βλέπετε.", TextWrapping = TextWrapping.Wrap, FontSize = 11 }));
         DockPanel.SetDock(adj, Dock.Top); pdfDock.Children.Add(adj);
-        foreach (var sl in new[] { sBright, sContrast, sGamma, sThr, sZoom }) sl.ValueChanged += (_, _) => { if (pdfPane.IsVisible) Render(); };
-        foreach (var cb in new[] { cBw, cAuto, cInv }) { cb.Checked += (_, _) => Render(); cb.Unchecked += (_, _) => Render(); }
+        foreach (var sl in new[] { sBright, sContrast, sGamma, sThr, sZoom }) sl.ValueChanged += (_, _) => { if (pdfPane.IsVisible) QueueRender(); };
+        foreach (var cb in new[] { cBw, cAuto, cInv }) { cb.Checked += (_, _) => QueueRender(); cb.Unchecked += (_, _) => QueueRender(); }
         bAdjReset.Click += (_, _) => ResetAdjust(); bAdjAuto.Click += (_, _) => AutoAdjust(); bOcrPage.Click += async (_, _) => await OcrCurrentPage();
         pdfDock.Children.Add(new ScrollViewer { HorizontalScrollBarVisibility = ScrollBarVisibility.Auto, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = img }); pdfPane.Child = pdfDock;
         DockPanel.SetDock(pdfPane, Dock.Right); dock.Children.Add(pdfPane);
@@ -69,13 +69,13 @@ public class SourcesWindow : Window
 
         list.SelectionChanged += (_, _) => { if (list.SelectedItem is ListBoxItem li && li.Tag is LibDoc d) Select(d); };
         find.KeyDown += (_, e) => { if (e.Key == Key.Enter) Next(); };
-        bImport.Click += async (_, _) => await Import(); bFek.Click += async (_, _) => await FetchFek(); bCopy.Click += (_, _) => CopyBuiltIn(); bEdit.Click += (_, _) => ToggleEdit(); bSave.Click += (_, _) => SaveEdit();
+        bImport.Click += async (_, _) => await OneImport(Import); bFek.Click += async (_, _) => await OneImport(FetchFek); bCopy.Click += (_, _) => CopyBuiltIn(); bEdit.Click += (_, _) => ToggleEdit(); bSave.Click += (_, _) => SaveEdit();
         bRevert.Click += (_, _) => Revert(); bVerify.Click += (_, _) => ToggleVerified(); bPdf.Click += (_, _) => TogglePdf();
         bAnalyze.Click += (_, _) => { if (cur == null) return; var map = this.rules.LawWatch?.ArticleMap ?? new List<ArticleMapEntry>(); ShowResult("Ανάλυση εγγράφου", DocLibrary.Analyze(text.Text, map)); };
         bNums.Click += (_, _) => ShowResult("Αριθμοί και πίνακες του κειμένου", cur == null ? "" : "Γραμμές του κειμένου με ποσά/ποσοστά – ελέγξτε τις με το PDF (προβολή σελίδων) πριν στηριχθείτε σε αυτές.\n\n" + string.Join("\n", DocLibrary.NumericLines(text.Text).Select(x => $"{x.Line,5}: {x.Text}")));
         bDraft.Click += (_, _) => Draft(); bDelete.Click += (_, _) => Delete();
         prev.Click += (_, _) => { if (page > 0) { page--; Render(); } }; next.Click += (_, _) => { if (page < pages - 1) { page++; Render(); } };
-        Reload(select); if (fetchFek) Loaded += async (_, _) => await FetchFek();
+        Reload(select); if (fetchFek) Loaded += async (_, _) => await OneImport(FetchFek);
     }
 
     void Reload(string? select)
@@ -111,6 +111,13 @@ public class SourcesWindow : Window
         bCopy.IsEnabled = has && cur!.BuiltIn; bEdit.IsEnabled = own; bEdit.Content = editing ? "✎ Λήξη επεξεργασίας" : "✎ Επεξεργασία"; bSave.IsEnabled = own && editing;
         bRevert.IsEnabled = own && cur!.Edited; bVerify.IsEnabled = has && cur!.CanMarkVerified; bVerify.Content = own && cur!.Verified ? "✓ Ελεγμένο (αφαίρεση)" : "✓ Σήμανση ως ελεγμένο"; bPdf.IsEnabled = has && (pdf != null || pdfPane.Visibility == Visibility.Visible);
         bAnalyze.IsEnabled = has; bNums.IsEnabled = has; bDraft.IsEnabled = has && cur!.CanDraftRules && !editing; bDelete.IsEnabled = own;
+    }
+
+    async Task OneImport(Func<Task> work)
+    {
+        bImport.IsEnabled = bFek.IsEnabled = false;
+        try { await work(); }
+        finally { bImport.IsEnabled = bFek.IsEnabled = true; }
     }
 
     async Task FetchFek()
@@ -222,7 +229,7 @@ public class SourcesWindow : Window
 
     ImageAdjustSettings Settings() => new((int)sBright.Value, sContrast.Value, sGamma.Value, cBw.IsChecked == true, cAuto.IsChecked == true ? -1 : (int)sThr.Value, cInv.IsChecked == true);
 
-    void ResetAdjust() { sBright.Value = 0; sContrast.Value = 1; sGamma.Value = 1; sThr.Value = 128; cBw.IsChecked = false; cAuto.IsChecked = true; cInv.IsChecked = false; Render(); }
+    void ResetAdjust() { sBright.Value = 0; sContrast.Value = 1; sGamma.Value = 1; sThr.Value = 128; cBw.IsChecked = false; cAuto.IsChecked = true; cInv.IsChecked = false; QueueRender(); }
 
     /// Αυτόματη βελτίωση: τεντώνει το ιστόγραμμα (το πιο σκούρο 1% → μαύρο, το πιο φωτεινό 1% → λευκό) και ενεργοποιεί ελαφρά αύξηση αντίθεσης.
     void AutoAdjust()
@@ -234,7 +241,7 @@ public class SourcesWindow : Window
         acc = 0; for (int v = 255; v >= 0; v--) { acc += hist[v]; if (acc >= total * 0.01) { hi = v; break; } }
         if (hi - lo < 20) return;
         double c = 255.0 / (hi - lo), br = -128 - (lo - 128) * c;
-        sContrast.Value = Math.Clamp(c, 0.5, 4); sBright.Value = Math.Clamp(br, -120, 120); sGamma.Value = 1; Render();
+        sContrast.Value = Math.Clamp(c, 0.5, 4); sBright.Value = Math.Clamp(br, -120, 120); sGamma.Value = 1; QueueRender();
     }
 
     async Task OcrCurrentPage()
@@ -250,6 +257,14 @@ public class SourcesWindow : Window
         }
         catch (Exception ex) { Dlg.Show(ex.Message, "OCR σελίδας", MessageBoxButton.OK, MessageBoxImage.Warning); }
         finally { Mouse.OverrideCursor = null; }
+    }
+
+    bool renderQueued;
+    void QueueRender()
+    {
+        if (renderQueued) return;
+        renderQueued = true;
+        Dispatcher.BeginInvoke(() => { renderQueued = false; if (pdfPane.Visibility == Visibility.Visible) Render(); }, System.Windows.Threading.DispatcherPriority.Background);
     }
 
     void Render()

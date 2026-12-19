@@ -7,8 +7,8 @@ namespace EnfiaPro;
 public partial class TransactionView : UserControl
 {
     readonly Rules rules;
-    public TransactionView(Rules r, double objective = 0) { InitializeComponent(); Ui.AddResultButtons(Out, "FMA"); Ui.EnterToCalc(this, () => Calc(this, new RoutedEventArgs())); rules = r; TxDate.SelectedDate = DateTime.Today; Obj.Text = objective.ToString(CultureInfo.InvariantCulture); }
-    static decimal P(string t) => decimal.TryParse(t.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : 0m;
+    public TransactionView(Rules r, double objective = 0) { InitializeComponent(); Ui.AddResultButtons(Out, "FMA"); Ui.EnterToCalc(this, () => Calc(this, new RoutedEventArgs())); rules = r; TxDate.SelectedDate = DateTime.Today; Obj.Text = Services.GreekNumber.Format(objective); }
+    static decimal P(string t) => Services.GreekNumber.Parse(t);
     void Calc(object s, RoutedEventArgs e)
     {
         if (NewBuild.IsChecked == true)

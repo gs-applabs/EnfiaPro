@@ -24,8 +24,8 @@ public class ResidenceValueWindow : Window
         SetResourceReference(BackgroundProperty, "BgBrush"); SetResourceReference(ForegroundProperty, "FgBrush"); FontFamily = new System.Windows.Media.FontFamily("Segoe UI");
         floor.ItemsSource = new[] { "Υπόγειο", "Ισόγειο", "1ος", "2ος", "3ος", "4ος", "5ος", "6ος και άνω" }; floor.SelectedIndex = 1;
         front.ItemsSource = new[] { "Καμία πρόσοψη (0,80)", "Μία οδός (1,00)", "Δύο+ οδοί / οδός και πλατεία (1,05)" }; front.SelectedIndex = 1;
-        zone.Text = p.ZonePrice.ToString(CultureInfo.CurrentCulture); main.Text = p.Area.ToString(CultureInfo.CurrentCulture); aux.Text = p.AuxArea.ToString(CultureInfo.CurrentCulture);
-        age.Text = Math.Max(0, taxYear - p.BuildYear).ToString(); share.Text = p.OwnershipPct.ToString(CultureInfo.CurrentCulture); unf.IsChecked = p.Unfinished;
+        zone.Text = Services.GreekNumber.Format(p.ZonePrice); main.Text = Services.GreekNumber.Format(p.Area); aux.Text = Services.GreekNumber.Format(p.AuxArea);
+        age.Text = Math.Max(0, taxYear - p.BuildYear).ToString(); share.Text = Services.GreekNumber.Format(p.OwnershipPct); unf.IsChecked = p.Unfinished;
         var sp = new StackPanel { Margin = new Thickness(16) };
         sp.Children.Add(Ui.Muted(new TextBlock { Text = "Εκτίμηση της φορολογητέας αξίας από τον τύπο του νόμου. Η επίσημη τιμή είναι αυτή του πιστοποιητικού της ΑΑΔΕ (η αξία οικοπέδου δεν περιλαμβάνεται).", TextWrapping = TextWrapping.Wrap, Margin = new Thickness(0, 0, 0, 8) }));
         Row(sp, "Τιμή ζώνης (€/τ.μ.):", zone); Row(sp, "Κύριοι χώροι (τ.μ.):", main); Row(sp, "Βοηθητικοί χώροι (τ.μ.):", aux); Row(sp, "Όροφος:", floor);
@@ -43,7 +43,7 @@ public class ResidenceValueWindow : Window
     }
     static void Row(StackPanel sp, string label, Control c)
     { var d = new DockPanel { Margin = new Thickness(0, 2, 0, 2) }; d.Children.Add(new TextBlock { Text = label, Width = 250, VerticalAlignment = VerticalAlignment.Center }); d.Children.Add(c); sp.Children.Add(d); }
-    static decimal N(string t) => decimal.TryParse(t.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : 0m;
+    static decimal N(string t) => Services.GreekNumber.Parse(t);
     (decimal Total, List<string> Steps) Compute(double shareVal)
     {
         var fr = front.SelectedIndex switch { 0 => Frontage.None, 1 => Frontage.One, _ => Frontage.TwoPlus };

@@ -69,7 +69,7 @@ public partial class MainWindow
     }
     void E9Kind_Changed(object s, SelectionChangedEventArgs e) { if (IsLoaded) MarkDirty(); }
 
-    static decimal Dec(string t) => decimal.TryParse(t.Replace(',', '.'), System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out var v) ? v : 0m;
+    static decimal Dec(string t) => Services.GreekNumber.Parse(t);
     HouseholdInfo ReadHousehold() => new()
     {
         EntityKind = Math.Max(0, HhEntity.SelectedIndex), Provided = HhUse.IsChecked == true, FamilyIncome = Dec(HhIncome.Text), Married = HhMarried.IsChecked == true,
@@ -77,7 +77,7 @@ public partial class MainWindow
     };
     void ApplyHousehold(HouseholdInfo h)
     {
-        HhEntity.SelectedIndex = Math.Clamp(h.EntityKind, 0, 2); HhUse.IsChecked = h.Provided; HhIncome.Text = h.FamilyIncome.ToString(System.Globalization.CultureInfo.InvariantCulture); HhMarried.IsChecked = h.Married;
+        HhEntity.SelectedIndex = Math.Clamp(h.EntityKind, 0, 2); HhUse.IsChecked = h.Provided; HhIncome.Text = GreekNumber.Format(h.FamilyIncome); HhMarried.IsChecked = h.Married;
         HhChildren.Text = h.Children.ToString(); HhOther.Text = h.OtherDependents.ToString(); HhDisab.IsChecked = h.Disability80; HhResident.IsChecked = h.TaxResident;
     }
     string Snapshot() => ProjectFile.Serialize(new ProjectData { Properties = props.ToList() });
@@ -88,8 +88,16 @@ public partial class MainWindow
         if (restoring) return;
         var snap = Snapshot();
         if (undo.Count == 0 || undo.Peek() != snap) undo.Push(snap);
-        if (undo.Count > 100) { var keep = undo.Take(100).Reverse().ToList(); undo.Clear(); foreach (var k in keep) undo.Push(k); }
+        TrimUndo(undo);
         redo.Clear();
+    }
+    /// Έως 100 βήματα και περίπου 20 εκατ. χαρακτήρες συνολικά (τουλάχιστον 5 βήματα πάντα).
+    internal static void TrimUndo(Stack<string> history, int maxSteps = 100, long maxChars = 20_000_000)
+    {
+        long total = 0; int keep = 0;
+        foreach (var s in history) { total += s.Length; if (keep >= maxSteps || (keep >= 5 && total > maxChars)) break; keep++; }
+        if (keep == history.Count) return;
+        var newest = history.Take(keep).Reverse().ToList(); history.Clear(); foreach (var s in newest) history.Push(s);
     }
     void Restore(string snap)
     {
@@ -283,11 +291,13 @@ public partial class MainWindow
             var pdfs = files.Where(x => Path.GetExtension(x).Equals(".pdf", StringComparison.OrdinalIgnoreCase)).ToList();
             Status.Text = "Εισαγωγή PDF στη βιβλιοθήκη εγγράφων… (τα σκαναρισμένα ΦΕΚ διαβάζονται με OCR – μπορεί να πάρει λίγα λεπτά)";
             OcrService.Progress = new Progress<string>(m => Status.Text = m);
-            _ = Task.Run(() => { DocLibrary.ImportPdfFiles(pdfs, out var l); return l; }).ContinueWith(t => Dispatcher.Invoke(() =>
+            _ = Task.Run(() => { var errors = DocLibrary.ImportPdfFiles(pdfs, out var l); return (Errors: errors, Last: l); }).ContinueWith(t => Dispatcher.Invoke(() =>
             {
                 OcrService.Progress = null;
-                Status.Text = "Το PDF εισήχθη στη βιβλιοθήκη εγγράφων (Νομικές πηγές).";
-                new SourcesWindow(rules, t.IsCompletedSuccessfully ? t.Result : null) { Owner = this }.Show();
+                var errors = t.IsCompletedSuccessfully ? t.Result.Errors : new() { t.Exception?.GetBaseException().Message ?? "" }; var last = t.IsCompletedSuccessfully ? t.Result.Last : null;
+                Status.Text = errors.Count == 0 ? "Το PDF εισήχθη στη βιβλιοθήκη εγγράφων (Νομικές πηγές)." : $"Δεν εισήχθησαν {errors.Count} από {pdfs.Count} PDF.";
+                if (errors.Count > 0) Dlg.Show(string.Join(Environment.NewLine, errors), "Εισαγωγή PDF", MessageBoxButton.OK, MessageBoxImage.Warning);
+                if (last != null) new SourcesWindow(rules, last) { Owner = this }.Show();
             }));
         }
         else Status.Text = "Μη υποστηριζόμενος τύπος αρχείου. Υποστηρίζονται .enfia (φάκελος), τοπογραφικό (.csv/.txt/.dxf/.geojson) και PDF εγγράφων (εισαγωγή στις Νομικές πηγές).";
@@ -346,6 +356,7 @@ public partial class MainWindow
             e.Column.MinWidth = 120; return;
         }
         if (Headers.TryGetValue(name, out var h) || Headers9.TryGetValue(name, out h)) e.Column.Header = h;
+        if (e.Column is DataGridTextColumn { Binding: Binding number } && GreekNumberConverter.Handles(e.PropertyType)) number.Converter = GreekNumberConverter.Instance;
         e.Column.MinWidth = 90;
     }
 

@@ -57,7 +57,7 @@ public class E9CheckWindow : Window
         root.Children.Add(tOut); Content = root;
     }
 
-    static decimal D(string t) => decimal.TryParse(t.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : 0m;
+    static decimal D(string t) => Services.GreekNumber.Parse(t);
     static DateTime? Dt(string t) => DateTime.TryParseExact(t.Trim(), "dd/MM/yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out var d) ? d : null;
 
     void Run()

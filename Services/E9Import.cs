@@ -146,7 +146,7 @@ public static class E9Import
     {
         if (c.HasFormula) throw new InvalidDataException("Δεν επιτρέπονται τύποι στα δεδομένα Ε9.");
         if (c.IsEmpty()) return "";
-        var s = c.DataType == XLDataType.Number ? c.GetDouble().ToString(CultureInfo.InvariantCulture) : c.GetString();
+        var s = c.DataType == XLDataType.Number ? GreekNumber.Format(c.GetDouble()) : c.GetString();
         return (s ?? "").Trim();
     }
 

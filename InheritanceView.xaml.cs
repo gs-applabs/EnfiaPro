@@ -56,6 +56,7 @@ public partial class InheritanceView : UserControl
         else
         {
             if (Hdr.TryGetValue(e.PropertyName, out var h)) e.Column.Header = Tips.TryGetValue(e.PropertyName, out var tip) ? new TextBlock { Text = h, TextWrapping = TextWrapping.Wrap, ToolTip = tip } : h;
+            if (e.Column is DataGridTextColumn { Binding: System.Windows.Data.Binding number } && Services.GreekNumberConverter.Handles(e.PropertyType)) number.Converter = Services.GreekNumberConverter.Instance;
             e.Column.MinWidth = 90;
         }
         ApplyGroups();
@@ -109,7 +110,7 @@ public partial class InheritanceView : UserControl
         if (heirs.Count > 0) Calc(this, new RoutedEventArgs());
     }
     void AddHeir(object s, RoutedEventArgs e) => heirs.Add(new Heir { Name = $"Κληρονόμος {heirs.Count + 1}", SharePct = 0 });
-    static decimal P(string t) => decimal.TryParse(t.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : 0m;
+    static decimal P(string t) => Services.GreekNumber.Parse(t);
     void Calc(object s, RoutedEventArgs e)
     {
         try

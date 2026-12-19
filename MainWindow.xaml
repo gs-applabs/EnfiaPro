@@ -90,7 +90,7 @@
           <!-- Κινούμενο εικονίδιο: σπίτι που αιωρείται + νόμισμα που περιστρέφεται -->
           <Grid Width="52" Height="52">
             <Grid.RenderTransform><TranslateTransform x:Name="Bob"/></Grid.RenderTransform>
-            <Grid.Triggers><EventTrigger RoutedEvent="FrameworkElement.Loaded"><BeginStoryboard><Storyboard>
+            <Grid.Triggers><EventTrigger RoutedEvent="FrameworkElement.Loaded"><BeginStoryboard><Storyboard Timeline.DesiredFrameRate="24">
               <DoubleAnimation Storyboard.TargetName="Bob" Storyboard.TargetProperty="Y" From="0" To="-4" Duration="0:0:1" AutoReverse="True" RepeatBehavior="Forever">
                 <DoubleAnimation.EasingFunction><SineEase EasingMode="EaseInOut"/></DoubleAnimation.EasingFunction></DoubleAnimation>
               <DoubleAnimation Storyboard.TargetName="Spin" Storyboard.TargetProperty="ScaleX" From="1" To="0.1" Duration="0:0:0.9" AutoReverse="True" RepeatBehavior="Forever">

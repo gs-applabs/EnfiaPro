@@ -90,7 +90,7 @@ public class PropertyForm : UserControl
         sp.Children.Add(caption); sp.Children.Add(input); return sp;
     }
     void Text(string label, string prop, PropKind[]? kinds = null) { var tb = new TextBox(); tb.SetBinding(TextBox.TextProperty, B(prop)); Add(Row(label, tb), kinds); }
-    void Num(string label, string prop, PropKind[]? kinds = null) { var tb = new TextBox(); tb.SetBinding(TextBox.TextProperty, B(prop)); Add(Row(label, tb), kinds); }
+    void Num(string label, string prop, PropKind[]? kinds = null) { var tb = new TextBox(); var b = B(prop); b.Converter = Services.GreekNumberConverter.Instance; b.ValidatesOnExceptions = true; tb.SetBinding(TextBox.TextProperty, b); Add(Row(label, tb), kinds); }
     void Check(string label, string prop, PropKind[]? kinds = null) { var cb = new CheckBox { Content = new TextBlock { Text = label, TextWrapping = TextWrapping.Wrap }, Margin = new Thickness(0, 3, 0, 3) }; System.Windows.Automation.AutomationProperties.SetName(cb, label); cb.SetBinding(CheckBox.IsCheckedProperty, B(prop)); Add(cb, kinds); }
     void StrCombo(string label, string prop, List<KeyValuePair<string, string>> items, PropKind[]? kinds = null)
     {

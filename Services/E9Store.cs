@@ -33,11 +33,9 @@ public static class E9Rows
     {
         value = 0;
         if (string.IsNullOrWhiteSpace(s)) return true;
-        s = s.Trim().Replace(" ", "");
-        if (s.Contains(',') && s.Contains('.')) s = s.Replace(".", "").Replace(',', '.');
-        else if (s.Contains(',')) s = s.Replace(',', '.');
-        return double.TryParse(s, NumberStyles.Float, CultureInfo.InvariantCulture, out value)
-            && double.IsFinite(value);
+        if (!GreekNumber.TryParse(s, out var parsed)) return false;
+        value = (double)parsed;
+        return true;
     }
     static bool IsX(string s) => s.Equals("Χ", StringComparison.OrdinalIgnoreCase) || s.Equals("X", StringComparison.OrdinalIgnoreCase);
 

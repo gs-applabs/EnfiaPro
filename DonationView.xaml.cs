@@ -10,7 +10,7 @@ public partial class DonationView : UserControl
     public DonationView(Rules r) { InitializeComponent(); Ui.AddResultButtons(Out, "Dorea"); Ui.EnterToCalc(this, () => Calc(this, new RoutedEventArgs())); rules = r; Rel.ItemsSource = Kinship.Labels.Where(k => k.Key != "" && k.Key != "child_minor").ToDictionary(k => k.Key, k => k.Key == "child" ? "Τέκνο" : k.Value); Rel.SelectedValue = "child"; Rel.SelectionChanged += CatChanged; Dt.SelectedDate = DateTime.Today; }
     string Category() => Kinship.CategoryFor((string?)Rel.SelectedValue ?? "child", Dt.SelectedDate ?? DateTime.Today) is var c && c == "B2" ? "B" : Kinship.CategoryFor((string?)Rel.SelectedValue ?? "child", Dt.SelectedDate ?? DateTime.Today);
     void CatChanged(object? s, EventArgs e) { if (CatInfo != null && Rel.SelectedValue != null) CatInfo.Text = "→ Κατηγορία " + Category() + "΄ (κατά την ημερομηνία της δωρεάς)"; }
-    static decimal P(string t) => decimal.TryParse(t.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var v) ? v : 0m;
+    static decimal P(string t) => Services.GreekNumber.Parse(t);
     string TagOf(ComboBox c) => (c.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "";
     void Calc(object s, RoutedEventArgs e)
     {
