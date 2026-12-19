@@ -300,6 +300,13 @@ public static class RulesRepository
         return string.CompareOrdinal(left, right);
     }
 
+    /// Ελέγχει ότι το κείμενο είναι πλήρες, μη διφορούμενο και όχι πρόχειρο αρχείο κανόνων· επιστρέφει την έκδοσή του.
+    public static string ValidateRulesJson(string json)
+    {
+        using var doc = JsonDocument.Parse(json.TrimStart('\uFEFF'));
+        return ParseActiveRules(doc.RootElement).Version;
+    }
+
     static string VersionOf(string path)
     {
         try { return ReadActiveRules(path).Version; } catch { return ""; }

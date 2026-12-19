@@ -421,6 +421,28 @@ public static class AiUpdate
         return (bak, target);
     }
 
+    /// Αντίγραφα ασφαλείας κανόνων, νεότερο πρώτο.
+    public static List<string> ListBackups() => !Directory.Exists(BackupFolder) ? new()
+        : Directory.GetFiles(BackupFolder, "rules_*.json").OrderByDescending(Path.GetFileName, StringComparer.Ordinal).ToList();
+
+    /// Επαναφορά κανόνων από αντίγραφο. Ελέγχει πρώτα το αντίγραφο και κρατά αντίγραφο των τρεχόντων, ώστε να αναιρείται.
+    public static (string Backup, string Target) Rollback(string backupPath, string? target = null) =>
+        Rollback(backupPath, target, RulesRepository.BundledFile);
+
+    internal static (string Backup, string Target) Rollback(string backupPath, string? target, string bundledFile)
+    {
+        var json = File.ReadAllText(backupPath, Encoding.UTF8);
+        var version = RulesRepository.ValidateRulesJson(json);
+        if (File.Exists(bundledFile))
+        {
+            var bundled = RulesRepository.ValidateRulesJson(File.ReadAllText(bundledFile, Encoding.UTF8));
+            if (RulesRepository.CompareRuleVersions(bundled, version) > 0)
+                throw new InvalidOperationException($"Η έκδοση {version} είναι παλαιότερη από τους ενσωματωμένους κανόνες ({bundled}) και δεν θα εφαρμοζόταν.");
+        }
+        if (target is null) return Install(json, CurrentRulesJson());   // ενεργοί κανόνες: ίδιοι έλεγχοι με κάθε εγκατάσταση
+        return Install(json, File.Exists(target) ? File.ReadAllText(target, Encoding.UTF8) : json, target);
+    }
+
     /// Διαγράφει τα παλαιότερα (με βάση την ώρα τροποποίησης) ώστε να μένουν το πολύ «keep». Δεν πετά ποτέ εξαίρεση.
     static void Prune(string folder, string pattern, int keep, bool dirs)
     {
