@@ -70,6 +70,31 @@ Filename: "{app}\{#AppExe}"; Description: "Εκκίνηση του {#AppName}"; 
 Filename: "{app}\{#AppExe}"; Flags: nowait runasoriginaluser; Check: RelaunchAfterUpdate
 
 [Code]
+function RepairRequested: Boolean;
+begin
+  Result := ExpandConstant('{param:REPAIR|0}') = '1';
+end;
+
+function MatchesRepairRegistration(const Dir: String): Boolean;
+var
+  Version, Location, Key: String;
+begin
+#ifdef IsolatedTest
+  Key := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{B6E2C1D4-5A7F-4C3E-9D21-7E4A8F0C1B35}-isolated-test_is1';
+  Result := RegQueryStringValue(HKCU, Key, 'DisplayVersion', Version) and
+    RegQueryStringValue(HKCU, Key, 'InstallLocation', Location);
+#else
+  Key := 'Software\Microsoft\Windows\CurrentVersion\Uninstall\{B6E2C1D4-5A7F-4C3E-9D21-7E4A8F0C1B35}_is1';
+  Result := not RegKeyExists(HKCU, Key) and
+    RegQueryStringValue(HKLM64, Key, 'DisplayVersion', Version) and
+    RegQueryStringValue(HKLM64, Key, 'InstallLocation', Location);
+#endif
+  if not Result then Exit;
+  Result := (Version = '{#AppVersion}') and (Location <> '') and
+    (CompareText(RemoveBackslashUnlessRoot(ExpandFileName(Location)),
+      RemoveBackslashUnlessRoot(ExpandFileName(Dir))) = 0);
+end;
+
 function RelaunchAfterUpdate: Boolean;
 begin
   Result := WizardSilent and (ExpandConstant('{param:RELAUNCH|0}') = '1');
@@ -168,6 +193,8 @@ function UpdateReadyMemo(Space, NewLine, MemoUserInfoInfo, MemoDirInfo, MemoType
 begin
   CheckRuntime;
   Result := MemoDirInfo + NewLine + NewLine;
+  if MatchesRepairRegistration(WizardDirValue) then
+    Result := Result + 'Επανεγκατάσταση / επιδιόρθωση της ίδιας έκδοσης. Τα δεδομένα χρήστη διατηρούνται.' + NewLine + NewLine;
   if MemoGroupInfo <> '' then Result := Result + MemoGroupInfo + NewLine + NewLine;
   if MemoTasksInfo <> '' then Result := Result + MemoTasksInfo + NewLine + NewLine;
   Result := Result + 'Προαπαιτούμενα:' + NewLine + Space + RuntimeInfo;
@@ -287,7 +314,7 @@ begin
       Exit;
     end;
   end;
-  if not FileExists(AppDir + '\{#AppExe}') then Exit;   // νέα εγκατάσταση
+  if not FileExists(AppDir + '\{#AppExe}') and not MatchesRepairRegistration(AppDir) then Exit;   // νέα εγκατάσταση
   DelTree(RollbackDir + '\files', True, True, True);    // ημιτελές παλιό αντίγραφο χωρίς journal
   ExtractTemporaryFile('rollback-manifest.txt');
   if not LoadStringsFromFile(ExpandConstant('{tmp}\rollback-manifest.txt'), Names) then
@@ -326,6 +353,13 @@ end;
 
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 begin
+  if RepairRequested and not MatchesRepairRegistration(WizardDirValue) then
+  begin
+    Log('ENFIA_REPAIR_REGISTRATION_MISMATCH');
+    Result := 'Η επιδιόρθωση απαιτεί εγκατάσταση της ίδιας έκδοσης στον καταχωρισμένο φάκελο.';
+    Exit;
+  end;
+  if RepairRequested then Log('ENFIA_REPAIR_MATCHED_REGISTRATION');
 #ifdef IsolatedTest
   Result := '';
 #else

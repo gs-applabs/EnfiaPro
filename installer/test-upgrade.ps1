@@ -54,9 +54,10 @@ function Assert-Payload([string]$Expected,[version]$Version) {
     }
 }
 
-function Install-Package([string]$Setup,[string]$Payload,[string]$Phase,[version]$Version) {
+function Install-Package([string]$Setup,[string]$Payload,[string]$Phase,[version]$Version,[switch]$Repair) {
     $log = Join-Path $EvidenceDirectory "$Phase.log"
     $arguments = @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-',"/DIR=""$install""","/LOG=""$log""")
+    if ($Repair) { $arguments += '/REPAIR=1' }
     $process = Start-Process -FilePath $Setup -ArgumentList $arguments -PassThru
     if (!$process.WaitForExit(300000)) {
         Stop-Process -Id $process.Id -Force -ErrorAction SilentlyContinue
@@ -64,6 +65,7 @@ function Install-Package([string]$Setup,[string]$Payload,[string]$Phase,[version
     }
     if ($process.ExitCode -ne 0) { throw "Installer $Phase exited $($process.ExitCode)" }
     Assert-Payload $Payload $Version
+    if ($Repair -and !(Select-String -LiteralPath $log -SimpleMatch 'ENFIA_REPAIR_MATCHED_REGISTRATION' -Quiet)) { throw 'Explicit repair gate not reached' }
     $results.Add([pscustomobject]@{ phase=$Phase; version=$Version.ToString(); exitCode=$process.ExitCode; setupSha256=(Get-FileHash -LiteralPath $Setup -Algorithm SHA256).Hash; installedDllSha256=(Get-FileHash -LiteralPath (Join-Path $install 'EnfiaPro.dll') -Algorithm SHA256).Hash; userDataPreserved=$true })
 }
 # Failure injection without any test hook in the installer: a file installed after the main
@@ -98,7 +100,30 @@ try {
     Install-Package $BaselineSetup $BaselinePayload '01-baseline' $BaselineVersion
     Test-FailedUpgrade $CandidateSetup $BaselinePayload $BaselineVersion
     Install-Package $CandidateSetup $CandidatePayload '03-version-upgrade' $CandidateVersion
-    Install-Package $BaselineSetup $BaselinePayload '04-explicit-reinstall' $BaselineVersion
+    # Explicit repair cannot be used for a version change or an alternate target.
+    foreach ($case in @(@{name='repair-wrong-version';setup=$CandidateSetup;dir=(Join-Path $root 'wrong-target')},
+                        @{name='repair-older-registration';setup=$BaselineSetup;dir=$install})) {
+        # The older baseline installer predates /REPAIR; only exercise the candidate
+        # mismatch against the wrong target here; the older registration case follows downgrade.
+        if ($case.setup -ne $CandidateSetup) { continue }
+        $log = Join-Path $EvidenceDirectory ($case.name + '.log')
+        $p = Start-Process -FilePath $case.setup -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-','/REPAIR=1',"/DIR=""$($case.dir)""","/LOG=""$log""") -PassThru
+        $null = $p.Handle
+        if (!$p.WaitForExit(300000)) { Stop-Process -Id $p.Id -Force; throw 'Repair refusal timeout' }
+        if ($p.ExitCode -eq 0 -or !(Select-String -LiteralPath $log -SimpleMatch 'ENFIA_REPAIR_REGISTRATION_MISMATCH' -Quiet)) { throw 'Wrong-target repair not refused' }
+        Assert-Payload $CandidatePayload $CandidateVersion
+    }
+    # Corrupt only disposable installed application bytes, never user data.
+    [IO.File]::WriteAllText((Join-Path $install 'EnfiaPro.dll'),'damaged CI payload')
+    Install-Package $CandidateSetup $CandidatePayload '04-same-version-repair' $CandidateVersion -Repair
+    Install-Package $CandidateSetup $CandidatePayload '05-repeat-repair' $CandidateVersion -Repair
+    Install-Package $BaselineSetup $BaselinePayload '06-explicit-reinstall' $BaselineVersion
+    $log = Join-Path $EvidenceDirectory '07-repair-version-mismatch.log'
+    $p = Start-Process -FilePath $CandidateSetup -ArgumentList @('/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART','/SP-','/REPAIR=1',"/DIR=""$install""","/LOG=""$log""") -PassThru
+    $null = $p.Handle
+    if (!$p.WaitForExit(300000)) { Stop-Process -Id $p.Id -Force; throw 'Repair version refusal timeout' }
+    if ($p.ExitCode -eq 0 -or !(Select-String -LiteralPath $log -SimpleMatch 'ENFIA_REPAIR_REGISTRATION_MISMATCH' -Quiet)) { throw 'Version-changing repair not refused' }
+    Assert-Payload $BaselinePayload $BaselineVersion
     Write-Host 'PASS: failed-upgrade rollback, version-changing upgrade and explicit prior-package reinstall; full expected payload, registry version and user sentinel verified.'
 } finally {
     ConvertTo-Json -InputObject @($results.ToArray()) -Depth 4 | Set-Content -LiteralPath (Join-Path $EvidenceDirectory 'acceptance.json') -Encoding utf8
