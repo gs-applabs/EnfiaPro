@@ -23,6 +23,17 @@ public partial class PropertyItem
     string _UseCode = ""; public string UseCode { get => _UseCode; set => Set(ref _UseCode, value ?? ""); }
     string _ChangeCode = ""; public string ChangeCode { get => _ChangeCode; set => Set(ref _ChangeCode, value ?? ""); }
     string _FieldRoadCode = ""; public string FieldRoadCode { get => _FieldRoadCode; set => Set(ref _FieldRoadCode, value ?? ""); }
+    // Only mixed-category archived E9 rows use this seven-column (10–16)
+    // representation. Legacy single-category properties keep Area/FieldAreaType.
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public decimal[]? E9FieldAreas { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore]
+    public bool HasMixedE9FieldAreas => E9FieldAreas is not null;
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string E9FieldAreasSummary => E9FieldAreas is { Length: 7 } areas
+        ? string.Join(" · ", areas.Select((area, i) => (area, i)).Where(x => x.area > 0)
+            .Select(x => $"({x.i + 10}) {x.area.ToString("0.00##########################", System.Globalization.CultureInfo.GetCultureInfo("el-GR"))}"))
+        : "";
     string _FieldAreaType = ""; public string FieldAreaType { get => _FieldAreaType; set => Set(ref _FieldAreaType, value ?? ""); }
     string _FieldSpecialUse = ""; public string FieldSpecialUse { get => _FieldSpecialUse; set => Set(ref _FieldSpecialUse, value ?? ""); }
     string _FieldSpecialCategory = ""; public string FieldSpecialCategory { get => _FieldSpecialCategory; set => Set(ref _FieldSpecialCategory, value ?? ""); }

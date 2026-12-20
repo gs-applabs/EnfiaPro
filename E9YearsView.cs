@@ -83,7 +83,7 @@ public class E9YearsView : UserControl
         acts.Children.Add(Btn("M2,3 H16 V16 H2 Z M2,7 H16 M7,7 V16 M2,11 H16","Οδηγός πεδίων για myAADE", Guide_Click, "Αντιγράφει, γραμμή-γραμμή, τον αριθμό στήλης και την τιμή κάθε πεδίου για συμπλήρωση στη φόρμα του myAADE"));
         acts.Children.Add(Btn("M6,6 H16 V17 H6 Z M3,13 H2 V2 H12 V3","Γραμμές TSV", Tsv_Click, "Αντιγράφει τις γραμμές με τη σειρά στηλών του εντύπου"));
         right.Children.Add(acts);
-        foreach (var (h, path) in new[] { ("ΑΤΑΚ", "Atak"), ("Είδος", "Kind"), ("Κατηγορία", "CategoryCode"), ("Νομός", "Unit"), ("Δήμος", "Municipality"), ("Οδός", "Street"), ("Εμβαδόν", "Area"), ("Βοηθ.", "AuxArea"),
+        foreach (var (h, path) in new[] { ("ΑΤΑΚ", "Atak"), ("Είδος", "Kind"), ("Κατηγορία", "CategoryCode"), ("Νομός", "Unit"), ("Δήμος", "Municipality"), ("Οδός", "Street"), ("Εμβαδόν", "Area"), ("Κατανομή Ε9 (10–16)", "E9FieldAreasSummary"), ("Βοηθ.", "AuxArea"),
                   ("Ποσοστό %", "OwnershipPct"), ("Δικαίωμα", "RightCode"), ("Έτος κατ.", "BuildYear"), ("Κωδ. μεταβολής", "ChangeCode") })
             grid.Columns.Add(new DataGridTextColumn { Header = h, Binding = new System.Windows.Data.Binding(path), MinWidth = 70 });
         grid.FrozenColumnCount = 1;
@@ -235,6 +235,11 @@ public class E9YearsView : UserControl
     void ToWork_Click(object s, RoutedEventArgs e)
     {
         var d = Sel; if (d == null) { Warn("Επιλέξτε έτος."); return; }
+        if (d.Properties.Any(p => p.HasMixedE9FieldAreas))
+        {
+            Warn("Η δήλωση περιέχει γήπεδα με πολλαπλές κατηγορίες έκτασης. Παραμένει διαθέσιμη για σύγκριση και εξαγωγή, αλλά δεν μεταφέρεται στη λίστα υπολογισμού.");
+            return;
+        }
         var r = Dlg.Show("Να αντικατασταθεί η λίστα εργασίας (Ναι) ή να προστεθούν οι γραμμές στο τέλος (Όχι);", "ΕΝΦΙΑ Pro", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
         if (r is not (MessageBoxResult.Yes or MessageBoxResult.No)) return;
         setWork(d.Properties.Select(ProjectFile.Clone).ToList(), r == MessageBoxResult.Yes); status($"Αντιγράφηκαν {d.Properties.Count} γραμμές του {d.Year} στη λίστα εργασίας.");
@@ -334,7 +339,13 @@ public class E9YearsView : UserControl
         only.Click += (_, _) =>
         {
             if (MessageBox.Show(win, "Να αντικατασταθεί η λίστα εργασίας με τις προτεινόμενες μεταβολές; Ελέγξτε πρώτα τα στοιχεία.", "Επιβεβαίωση", MessageBoxButton.YesNo, MessageBoxImage.Warning) != MessageBoxResult.Yes) return;
-            setWork(E9Tools.ChangeDeclaration(ch), true);
+            var proposed = E9Tools.ChangeDeclaration(ch);
+            if (proposed.Any(p => p.HasMixedE9FieldAreas))
+            {
+                Warn("Οι μεταβολές περιέχουν γήπεδα με πολλαπλές κατηγορίες έκτασης. Η λίστα υπολογισμού δεν τροποποιήθηκε.");
+                return;
+            }
+            setWork(proposed, true);
             status($"Η λίστα εργασίας περιέχει {ch.Count} προτεινόμενες μεταβολές προς έλεγχο."); win.Close();
         };
         var bar = new WrapPanel { Margin = new Thickness(8) }; bar.Children.Add(apply); bar.Children.Add(only); DockPanel.SetDock(bar, Dock.Bottom);

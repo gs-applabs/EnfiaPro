@@ -133,7 +133,7 @@ public class E9ImportSafetyTests
     }
 
     [Theory]
-    [InlineData("100", "200", true)]
+    [InlineData("100", "200", false)]
     [InlineData("100", "-1", true)]
     [InlineData("0", "200", false)]
     [InlineData("100", "", false)]
@@ -155,13 +155,35 @@ public class E9ImportSafetyTests
             if (rejected)
             {
                 var error = Assert.Throws<InvalidDataException>(() => E9Import.FromExcel(path));
-                Assert.Contains("χωρίς απώλεια στοιχείων", error.Message);
+                Assert.Contains("μη αποδεκτή επιφάνεια", error.Message);
             }
             else
             {
                 var item = Assert.Single(E9Import.FromExcel(path).Declaration.Properties);
-                Assert.Equal(first == "0" ? 200 : 100, item.Area);
-                Assert.Equal(first == "0" ? "11" : "10", item.FieldAreaType);
+                if (first == "100" && second == "200")
+                {
+                    Assert.Equal(300, item.Area);
+                    Assert.Equal("", item.FieldAreaType);
+                    Assert.Equal(new decimal[] { 100, 200, 0, 0, 0, 0, 0 }, item.E9FieldAreas);
+                    var projected = E9Excel.Row2(item);
+                    Assert.Equal("100,00", projected[11]);
+                    Assert.Equal("200,00", projected[12]);
+                    var snapshot = new ProjectData { E9Declarations = new() { new E9Declaration { Properties = new() { item } } } };
+                    var restored = ProjectFile.Deserialize(ProjectFile.Serialize(snapshot));
+                    Assert.Equal(2, restored.SchemaVersion);
+                    var archived = Assert.Single(Assert.Single(restored.E9Declarations).Properties);
+                    Assert.Equal(item.E9FieldAreas, archived.E9FieldAreas);
+                    Assert.Empty(E9Tools.Compare(new[] { item }, new[] { archived }));
+                    E9Excel.Export(path, new[] { archived }, "ΔΟΚΙΜΗ", "012345678", new E9Header { Year = "2025" });
+                    Assert.Equal(item.E9FieldAreas, Assert.Single(E9Import.FromExcel(path).Declaration.Properties).E9FieldAreas);
+                    Assert.Throws<InvalidDataException>(() => ProjectFile.Serialize(new ProjectData { Properties = new() { item } }));
+                }
+                else
+                {
+                    Assert.Equal(first == "0" ? 200 : 100, item.Area);
+                    Assert.Equal(first == "0" ? "11" : "10", item.FieldAreaType);
+                    Assert.Null(item.E9FieldAreas);
+                }
             }
         }
         finally { File.Delete(path); }

@@ -85,8 +85,24 @@ public static class E9Rows
             FieldBuildingsArea = ParseNum(c[21]), FieldSpecialUse = c[22], RightCode = c[23], OwnershipPct = ParseNum(c[24]), UsufructYear = c[25], UsufructAfm = c[26],
             Electrified = c[27].Equals("ΝΑΙ", StringComparison.OrdinalIgnoreCase), PowerSupplyNo = c[28], FieldSpecialCategory = c[29], FieldUseCode = c[30], ChangeCode = c[31]
         };
-        for (int k = 11; k <= 17; k++)
-            if (ParseNum(c[k]) > 0) { p.Area = ParseNum(c[k]); p.FieldAreaType = (10 + k - 11).ToString(); break; }
+        var areas = new decimal[7];
+        for (int i = 0; i < areas.Length; i++)
+        {
+            var cell = c[11 + i];
+            if (!string.IsNullOrWhiteSpace(cell) && (!GreekNumber.TryParse(cell, out areas[i]) || areas[i] < 0))
+                throw new System.IO.InvalidDataException("Μη αποδεκτή επιφάνεια γηπέδου Ε9.");
+        }
+        int populated = areas.Count(x => x > 0);
+        if (populated > 1)
+        {
+            p.E9FieldAreas = areas;
+            p.Area = areas.Sum(x => (double)x);
+        }
+        else if (populated == 1)
+        {
+            int i = Array.FindIndex(areas, x => x > 0);
+            p.Area = (double)areas[i]; p.FieldAreaType = (10 + i).ToString();
+        }
         p.Description = "Γήπεδο" + (p.Street != "" ? " – " + p.Street : p.Atak != "" ? " – ΑΤΑΚ " + p.Atak : "");
         return p;
     }

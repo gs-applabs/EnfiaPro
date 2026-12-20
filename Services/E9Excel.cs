@@ -124,7 +124,14 @@ public static class E9Excel
         c[0] = p.Atak; c[1] = p.Kaek; c[2] = Caps(p.Unit); c[3] = Caps(p.Municipality); c[4] = Caps(p.Community); c[5] = Caps(p.Street); c[6] = p.PostalCode;
         c[7] = p.FieldRoadCode; c[8] = p.FieldSeaDistance > 0 ? p.FieldSeaDistance.ToString("0") : ""; c[9] = X(p.FieldExpropriated); c[10] = X(p.FieldIrrigated);
         int idx = int.TryParse(p.FieldAreaType, out var col) && col is >= 10 and <= 16 ? 11 + (col - 10) : -1;   // στήλες 10–16 → c[11..17]
-        if (idx >= 0) c[idx] = Num(p.Area);
+        if (p.E9FieldAreas is { } areas)
+        {
+            if (areas.Length != 7 || areas.Any(a => a < 0) || areas.Count(a => a > 0) < 2)
+                throw new System.IO.InvalidDataException("Μη έγκυρες κατηγορίες επιφάνειας γηπέδου Ε9.");
+            for (int i = 0; i < areas.Length; i++)
+                if (areas[i] > 0) c[11 + i] = areas[i].ToString("0.00##########################", System.Globalization.CultureInfo.GetCultureInfo("el-GR"));
+        }
+        else if (idx >= 0) c[idx] = Num(p.Area);
         c[21] = Num(p.FieldBuildingsArea); c[22] = p.FieldSpecialUse;
         c[23] = EffectiveRight(p); c[24] = Pct(p.OwnershipPct); c[25] = EffectiveRight(p) == "2" ? p.UsufructYear : ""; c[26] = EffectiveRight(p) == "2" ? p.UsufructAfm : "";
         c[27] = YesNo(p.Electrified); c[28] = p.PowerSupplyNo; c[29] = p.FieldSpecialCategory; c[30] = p.FieldUseCode; c[31] = EffectiveChange(p);

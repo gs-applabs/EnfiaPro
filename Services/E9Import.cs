@@ -120,10 +120,12 @@ public static class E9Import
                 if (!any) continue;
                 if (dec.Properties.Count >= MaxProperties) throw new InvalidDataException("Υπερβολικά πολλές εγγραφές Ε9.");
                 ValidateNumericCells(cells, is1, ws.Name, r, col);
-                if (is2) ValidateFieldAreaRepresentation(cells, ws.Name, r);
+                if (is2) ValidateFieldAreas(cells, ws.Name, r);
                 dec.Properties.Add(is1 ? E9Rows.FromRow1(cells) : E9Rows.FromRow2(cells));
             }
         }
+        if (dec.Properties.Any(p => p.HasMixedE9FieldAreas))
+            warn.Add("Γήπεδα με πολλαπλές κατηγορίες επιφάνειας διατηρούνται στο τοπικό αρχείο Ε9. Δεν μεταφέρονται στη λίστα υπολογισμού μέχρι την πιστοποίηση του υπολογισμού τους.");
         if (dec.Properties.Count == 0) warn.Add("Δεν βρέθηκαν γραμμές ακινήτων στο αρχείο.");
         if (dec.Year == 0) { dec.Year = DateTime.Now.Year - 1; warn.Add($"Δεν βρέθηκε έτος δήλωσης· χρησιμοποιήθηκε το {dec.Year} – διορθώστε το αν χρειάζεται."); }
         return new E9ImportResult(dec, warn);
@@ -143,18 +145,14 @@ public static class E9Import
         }
     }
 
-    // The current property model and exporter represent only one area category
-    // per field row. Reject unsupported rows instead of silently dropping areas
-    // or inventing a tax allocation. This is a data fidelity check, not a law rule.
-    private static void ValidateFieldAreaRepresentation(string[] cells, string sheet, int row)
+    // Data validity, not a tax-law rule. All seven nonnegative categories
+    // are representable in the historical E9 model.
+    private static void ValidateFieldAreas(string[] cells, string sheet, int row)
     {
-        int populated = 0;
         for (int k = 11; k <= 17; k++)
         {
-            if (!E9Rows.TryParseNum(cells[k], out var area))
-                throw new InvalidDataException($"Φύλλο «{sheet}», γραμμή {row}: μη αποδεκτή επιφάνεια.");
-            if (area < 0 || (area > 0 && ++populated > 1))
-                throw new InvalidDataException($"Φύλλο «{sheet}», γραμμή {row}: η τρέχουσα μορφή ακινήτου δεν μπορεί να αναπαραστήσει τις επιφάνειες χωρίς απώλεια στοιχείων. Η εισαγωγή ακυρώθηκε· διατηρήστε το αρχικό Ε9 για έλεγχο.");
+            if (!E9Rows.TryParseNum(cells[k], out var area) || area < 0)
+                throw new InvalidDataException($"Φύλλο «{sheet}», γραμμή {row}: μη αποδεκτή επιφάνεια γηπέδου.");
         }
     }
 

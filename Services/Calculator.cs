@@ -21,6 +21,8 @@ public class EnfiaCalculator
     /// Κύριος φόρος γηπέδου (άρθρο 11 Ενότητα Β΄ παρ.2): Επιφάνεια × 0,001 × Σ.Θ. × Σ.Χ. × Σ.Αρ. × Σ.Απ. × Σ.Κ.
     public decimal FieldTax(PropertyItem p, List<string> notes)
     {
+        if (p.HasMixedE9FieldAreas)
+            throw new InvalidOperationException("Οι πολλαπλές κατηγορίες έκτασης Ε9 δεν υποστηρίζονται ακόμη στον υπολογισμό φόρου.");
         var f = R.FieldTax; decimal share = Money.D(p.OwnershipPct) / 100m;
         if (f.PositionCoef.Count == 0) { notes.Add("Δεν υπάρχουν συντελεστές γηπέδων στη βάση κανόνων."); return 0m; }
         double aba = p.FieldBaseValue;
