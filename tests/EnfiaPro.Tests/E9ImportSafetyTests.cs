@@ -133,6 +133,41 @@ public class E9ImportSafetyTests
     }
 
     [Theory]
+    [InlineData("100", "200", true)]
+    [InlineData("100", "-1", true)]
+    [InlineData("0", "200", false)]
+    [InlineData("100", "", false)]
+    public void FieldAreaImportNeverSilentlyDiscardsAdditionalCategories(string first, string second, bool rejected)
+    {
+        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".xlsx");
+        try
+        {
+            using (var wb = new XLWorkbook())
+            {
+                var sheet = wb.AddWorksheet("Πίνακας 2");
+                for (int i = 0; i < E9Excel.Table2.Length; i++)
+                    sheet.Cell(1, i + 1).Value = "(" + E9Excel.Table2[i].No + ")";
+                sheet.Cell(2, 1).Value = "000123";
+                sheet.Cell(2, 12).Value = first;
+                sheet.Cell(2, 13).Value = second;
+                wb.SaveAs(path);
+            }
+            if (rejected)
+            {
+                var error = Assert.Throws<InvalidDataException>(() => E9Import.FromExcel(path));
+                Assert.Contains("χωρίς απώλεια στοιχείων", error.Message);
+            }
+            else
+            {
+                var item = Assert.Single(E9Import.FromExcel(path).Declaration.Properties);
+                Assert.Equal(first == "0" ? 200 : 100, item.Area);
+                Assert.Equal(first == "0" ? "11" : "10", item.FieldAreaType);
+            }
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Theory]
     [InlineData("=1+1","\"'=1+1\"")]
     [InlineData("  @x","\"'  @x\"")]
     [InlineData("Α;Β","\"Α;Β\"")]

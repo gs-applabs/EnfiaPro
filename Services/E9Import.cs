@@ -120,6 +120,7 @@ public static class E9Import
                 if (!any) continue;
                 if (dec.Properties.Count >= MaxProperties) throw new InvalidDataException("Υπερβολικά πολλές εγγραφές Ε9.");
                 ValidateNumericCells(cells, is1, ws.Name, r, col);
+                if (is2) ValidateFieldAreaRepresentation(cells, ws.Name, r);
                 dec.Properties.Add(is1 ? E9Rows.FromRow1(cells) : E9Rows.FromRow2(cells));
             }
         }
@@ -139,6 +140,21 @@ public static class E9Import
             if (!E9Rows.TryParseNum(cells[k], out var value) ||
                 (table1 && (k == 14 || k == 23) && (value != Math.Truncate(value) || value < int.MinValue || value > int.MaxValue)))
                 throw new InvalidDataException($"Φύλλο «{sheet}», γραμμή {row}, στήλη {firstColumn + k}: μη αποδεκτός αριθμός. Διορθώστε το αρχείο πριν από την εισαγωγή.");
+        }
+    }
+
+    // The current property model and exporter represent only one area category
+    // per field row. Reject unsupported rows instead of silently dropping areas
+    // or inventing a tax allocation. This is a data fidelity check, not a law rule.
+    private static void ValidateFieldAreaRepresentation(string[] cells, string sheet, int row)
+    {
+        int populated = 0;
+        for (int k = 11; k <= 17; k++)
+        {
+            if (!E9Rows.TryParseNum(cells[k], out var area))
+                throw new InvalidDataException($"Φύλλο «{sheet}», γραμμή {row}: μη αποδεκτή επιφάνεια.");
+            if (area < 0 || (area > 0 && ++populated > 1))
+                throw new InvalidDataException($"Φύλλο «{sheet}», γραμμή {row}: η τρέχουσα μορφή ακινήτου δεν μπορεί να αναπαραστήσει τις επιφάνειες χωρίς απώλεια στοιχείων. Η εισαγωγή ακυρώθηκε· διατηρήστε το αρχικό Ε9 για έλεγχο.");
         }
     }
 
