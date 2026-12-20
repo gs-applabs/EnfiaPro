@@ -37,6 +37,24 @@ public class ViewConstructionTests
     [Fact] public void CommandPalette_Constructs() => Build(() => new EnfiaPro.CommandPalette(new List<(string, string, Action)> { ("Δοκιμή", "Ctrl+K", () => { }) }));
     [Fact] public void DashboardView_Constructs() => Build(() => new EnfiaPro.DashboardView(new List<EnfiaPro.Models.PropertyItem> { new() { Description = "Δοκιμή", Kind = EnfiaPro.Models.PropKind.Building, Area = 80, ZonePrice = 1000, BuildYear = 1990, ObjectiveValue = 80000, OwnershipPct = 100 } },
         T.Rules(), 2026, new EnfiaPro.Models.HouseholdInfo(), new System.Collections.ObjectModel.ObservableCollection<EnfiaPro.Services.E9Declaration>(), null, _ => { }, () => { }, () => { }, new List<string> { "a.enfia" }, _ => { }));
+    [Theory]
+    [InlineData(260, 285, 4, 6, 248)]
+    [InlineData(620, 285, 4, 6, 298)]
+    [InlineData(1200, 285, 4, 6, 288)]
+    [InlineData(900, 200, 6, 3, 288)]
+    public void DashboardCardsFitTheViewport(double available, double preferred, int max, int count, double expected) =>
+        Assert.Equal(expected, EnfiaPro.DashboardView.DashboardCardWidth(available, preferred, max, count));
+
+    [Fact] public void DashboardDoesNotShowOkBeforeOrAfterExpiredLawReview()
+    {
+        var now = new DateTime(2026, 12, 20);
+        Assert.Equal("Ανεξέλεγκτο", EnfiaPro.DashboardView.LawReviewStatus(0, default, now));
+        Assert.Equal("Έλεγχος απαιτείται", EnfiaPro.DashboardView.LawReviewStatus(0, now.AddDays(-31), now));
+        Assert.Equal("Έλεγχος απαιτείται", EnfiaPro.DashboardView.LawReviewStatus(0, now.AddDays(1), now));
+        Assert.Equal("ΟΚ", EnfiaPro.DashboardView.LawReviewStatus(0, now.AddDays(-1), now));
+        Assert.Equal("2 εκκρεμούν", EnfiaPro.DashboardView.LawReviewStatus(2, now, now));
+    }
+
     [Fact] public void E9YearsView_Constructs() => Build(() => new EnfiaPro.E9YearsView(new System.Collections.ObjectModel.ObservableCollection<EnfiaPro.Services.E9Declaration>(), () => new List<EnfiaPro.Models.PropertyItem>(), (_, _) => { }, () => new EnfiaPro.Services.E9Header(), () => "", () => "", () => { }, _ => { }));
     [Fact] public void SettingsWindow_WithUpdateSection_Constructs() => Build(() => new EnfiaPro.SettingsWindow(new EnfiaPro.Services.AppSettings { AppUpdateSource = "https://example.invalid/m.json" }));
     [Fact] public void SourcesWindow_Constructs() => Build(() => new EnfiaPro.SourcesWindow());
