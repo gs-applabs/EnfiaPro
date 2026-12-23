@@ -33,7 +33,7 @@ Greek property taxation with date-aware rules, local data and documented legal s
 ### Technical profile / Τεχνικά στοιχεία
 
 - **Platform / Πλατφόρμα:** Windows 10/11 x64 · WPF · .NET 11 Desktop Runtime.
-- **Status / Κατάσταση:** README documents v3.2.0; private development. Tax calculations require review against applicable law; no claim of official certification.
+- **Status / Κατάσταση:** README documents v3.3.0; private development. Tax calculations require review against applicable law; no claim of official certification.
 - **Documentation / Τεκμηρίωση:** See the detailed scope, date coverage, license and workflow documentation below.
 - **Access / Πρόσβαση:** Private repository; no public distribution is implied. / Ιδιωτικό αποθετήριο, χωρίς δημόσια διάθεση.
 
@@ -56,7 +56,7 @@ Greek property taxation with date-aware rules, local data and documented legal s
 
 | | |
 |---|---|
-| **Έκδοση** | 3.2.0 · κανόνες `Data/rules.json` 2026.64 · 1018 αυτοματοποιημένοι έλεγχοι |
+| **Έκδοση** | 3.3.0 · κανόνες `Data/rules.json` 2026.65 · 1048 αυτοματοποιημένοι έλεγχοι |
 | **Πλατφόρμα** | Windows 10 (19041+) / 11, x64 · **.NET 11 Desktop Runtime** (ο installer το κατεβάζει αν λείπει) |
 | **Τεχνολογία** | WPF, C#, .NET 11 · τοπικά αρχεία JSON (δεν υπάρχει βάση δεδομένων ή διακομιστής) |
 | **Γλώσσα** | Ελληνικά |
@@ -133,7 +133,7 @@ Greek property taxation with date-aware rules, local data and documented legal s
 1. Κατεβάστε το `EnfiaPro-Setup-<έκδοση>.exe` από τα [Releases](../../releases).
 2. Επαληθεύστε το αρχείο (PowerShell):
    ```powershell
-   Get-FileHash .\EnfiaPro-Setup-3.2.0.exe -Algorithm SHA256
+   Get-FileHash .\EnfiaPro-Setup-3.3.0.exe -Algorithm SHA256
    ```
    και συγκρίνετέ το με το `.sha256` της έκδοσης.
 3. Εκτελέστε τον installer· κατεβάζει αυτόματα το Microsoft .NET 11 Desktop Runtime αν λείπει. Για OCR ΦΕΚ ενεργοποιήστε στα Windows τη γλώσσα «Ελληνικά» με την προαιρετική λειτουργία «Αναγνώριση κειμένου».
@@ -147,7 +147,7 @@ Greek property taxation with date-aware rules, local data and documented legal s
 ### Ανάπτυξη
 ```powershell
 dotnet build -v q
-dotnet test tests/EnfiaPro.Tests -m:1      # 1018 τεστ, ~15 s
+dotnet test tests/EnfiaPro.Tests -m:1      # 1048 τεστ, ~15 s
 dotnet run --project EnfiaPro.csproj
 ```
 Απαιτείται .NET 11 SDK. Νέος installer: `installer\build.ps1` (Inno Setup, ελληνικό UI με `Greek.isl`). Το CI (GitHub Actions) τρέχει τα τεστ σε Windows σε κάθε push.
