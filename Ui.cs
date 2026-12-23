@@ -35,6 +35,9 @@ public static class Ui
         output.Text = "⚠ Δεν έγινε υπολογισμός. Διορθώστε:" + string.Concat(bad.Select(f => $"{Environment.NewLine}• {f.Label}: «{f.Box.Text}» ({(f.Integer ? "ακέραιος αριθμός" : "αριθμός, π.χ. 1.250,50")}, όχι αρνητικός)"));
         return true;
     }
+    /// Διευθύνσεις από λήψεις (ροές νόμων, χάρτης ζωνών) ανοίγουν μόνο αν είναι ιστοσελίδες· ποτέ τοπικά αρχεία ή άλλα πρωτόκολλα.
+    public static bool IsWebLink(string? url, out Uri? link) =>
+        Uri.TryCreate(url, UriKind.Absolute, out link) && (link.Scheme == Uri.UriSchemeHttps || link.Scheme == Uri.UriSchemeHttp);
     public static TextBlock Muted(TextBlock t) { t.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush"); return t; }
 
     /// Κουμπιά «Αντιγραφή / Αποθήκευση .txt / Εκτύπωση» πάνω από ένα πλαίσιο αποτελέσματος (κληρονομιά, δωρεά, ΦΜΑ).

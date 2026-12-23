@@ -47,6 +47,7 @@ public class GreekNumberTests
                 Type("85,5"); Assert.Equal(85.5, p.Area);
                 Type("1.200"); Assert.Equal(1200, p.Area);
                 Type("λάθος"); Assert.Equal(1200, p.Area);
+                Type("-5"); Assert.Equal(1200, p.Area);
             }
             catch (Exception ex) { error = ex; }
         });

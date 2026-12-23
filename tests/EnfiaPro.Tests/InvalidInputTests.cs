@@ -15,6 +15,15 @@ public class InvalidInputTests
     [InlineData("2,5", true, false)]
     public void ValidatesInput(string text, bool integer, bool valid) => Assert.Equal(valid, GreekNumber.IsValidInput(text, integer));
 
+    [Theory]
+    [InlineData("https://maps.gsis.gr/a.pdf", true)]
+    [InlineData("http://example.gr", true)]
+    [InlineData("file:///C:/Windows/System32/calc.exe", false)]
+    [InlineData("C:\\Windows\\System32\\calc.exe", false)]
+    [InlineData("ms-msdt:id", false)]
+    [InlineData("", false)]
+    public void OnlyWebLinksAreOpened(string url, bool web) => Assert.Equal(web, Ui.IsWebLink(url, out _));
+
     [Fact]
     public void CalculatorReportsTheBadFieldInsteadOfUsingZero()
     {

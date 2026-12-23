@@ -59,7 +59,7 @@ public sealed class GreekNumberConverter : IValueConverter
         var type = Nullable.GetUnderlyingType(targetType) ?? targetType;
         if (s == "") return Nullable.GetUnderlyingType(targetType) != null ? null : System.Convert.ChangeType(0, type, CultureInfo.InvariantCulture);
         // μη έγκυρη τιμή: μένει η παλιά και το πεδίο σημειώνεται ως λάθος
-        if (!GreekNumber.TryParse(s, out var v) || (type == typeof(int) && (v != decimal.Truncate(v) || v < int.MinValue || v > int.MaxValue))) return DependencyProperty.UnsetValue;
+        if (!GreekNumber.TryParse(s, out var v) || v < 0 || (type == typeof(int) && (v != decimal.Truncate(v) || v < int.MinValue || v > int.MaxValue))) return DependencyProperty.UnsetValue;
         return System.Convert.ChangeType(v, type, CultureInfo.InvariantCulture);
     }
 }

@@ -67,8 +67,8 @@ public class DocLibrary
         var idx = LoadIndex(); Directory.CreateDirectory(UserFolder);
         var file = UniqueFile(title, idx);
         var full = Header(title, source, kind) + "\n" + text;
-        File.WriteAllText(Path.Combine(UserFolder, file), full); File.WriteAllText(OrigPath(file), full);
-        if (keepPdf) File.WriteAllBytes(PdfPath(file), pdf);
+        AtomicLocalFile.WriteText(Path.Combine(UserFolder, file), full); AtomicLocalFile.WriteText(OrigPath(file), full);
+        if (keepPdf) AtomicLocalFile.Write(PdfPath(file), s => s.Write(pdf));
         var e = new Entry { File = file, Title = title, Use = use, Kind = kind, Source = source, Imported = DateTime.Now };
         idx.Add(e); SaveIndex(idx); return ToDoc(e);
     }
@@ -89,7 +89,7 @@ public class DocLibrary
         var url = LawWatchService.FekUrl(norm);
         var ex = LoadIndex().FirstOrDefault(e => e.Source == url && File.Exists(Path.Combine(UserFolder, e.File)));
         if (ex != null) return ToDoc(ex);
-        using var own = http == null ? new HttpClient { Timeout = TimeSpan.FromSeconds(90) } : null;
+        using var own = http == null ? new HttpClient { Timeout = TimeSpan.FromSeconds(90), MaxResponseContentBufferSize = 200_000_000 } : null;
         using var r = await (http ?? own!).GetAsync(url, ct);
         if (!r.IsSuccessStatusCode) throw new InvalidOperationException($"Το ΦΕΚ {norm} δεν βρέθηκε στο Εθνικό Τυπογραφείο (HTTP {(int)r.StatusCode}).");
         var bytes = await r.Content.ReadAsByteArrayAsync(ct);
@@ -105,7 +105,7 @@ public class DocLibrary
         if (ex != null) return ToDoc(ex);
         Directory.CreateDirectory(UserFolder); var file = UniqueFile(title, idx);
         var full = Header(title, source, kind) + "\n" + text;
-        File.WriteAllText(Path.Combine(UserFolder, file), full); File.WriteAllText(OrigPath(file), full);
+        AtomicLocalFile.WriteText(Path.Combine(UserFolder, file), full); AtomicLocalFile.WriteText(OrigPath(file), full);
         var e = new Entry { File = file, Title = title, Use = use, Kind = kind, Source = source, Imported = DateTime.Now };
         idx.Add(e); SaveIndex(idx); return ToDoc(e);
     }
@@ -115,7 +115,7 @@ public class DocLibrary
     {
         if (!d.BuiltIn) return d;
         var idx = LoadIndex(); Directory.CreateDirectory(UserFolder); var file = UniqueFile(d.Title + " (αντίγραφο)", idx); var text = Read(d);
-        File.WriteAllText(Path.Combine(UserFolder, file), text); File.WriteAllText(OrigPath(file), text);
+        AtomicLocalFile.WriteText(Path.Combine(UserFolder, file), text); AtomicLocalFile.WriteText(OrigPath(file), text);
         var e = new Entry { File = file, Title = d.Title + " (αντίγραφο)", Use = d.Use,
             Kind = d.IsResearchReference ? "reference" : "copy",
             Source = d.IsResearchReference ? d.Source : d.File, Imported = DateTime.Now };
@@ -127,7 +127,7 @@ public class DocLibrary
     {
         if (d.BuiltIn) throw new InvalidOperationException("Τα ενσωματωμένα έγγραφα δεν επεξεργάζονται· κάντε πρώτα αντιγραφή.");
         var path = Path.Combine(UserFolder, d.File); if (File.Exists(path) && File.ReadAllText(path) == text) return false;
-        File.WriteAllText(path, text);
+        AtomicLocalFile.WriteText(path, text);
         var idx = LoadIndex(); var e = idx.FirstOrDefault(x => x.File == d.File); if (e != null) { e.Edited = ReadOriginalText(d.File) != text; e.Verified = false; SaveIndex(idx); }
         return true;
     }
@@ -136,7 +136,7 @@ public class DocLibrary
     public void Revert(LibDoc d)
     {
         var o = ReadOriginalText(d.File); if (o == null) return;
-        File.WriteAllText(Path.Combine(UserFolder, d.File), o);
+        AtomicLocalFile.WriteText(Path.Combine(UserFolder, d.File), o);
         var idx = LoadIndex(); var e = idx.FirstOrDefault(x => x.File == d.File); if (e != null) { e.Edited = false; e.Verified = false; SaveIndex(idx); }
     }
 

@@ -174,7 +174,8 @@ public partial class MainWindow
     void ZoneTables_Click(object s, RoutedEventArgs e)
     {
         if (lastZone == null || (lastZone.PinakesUrl == "" && lastZone.CommercialUrl == "")) { Dlg.Show("Δεν υπάρχει πρόσφατη αναζήτηση ζώνης από τον χάρτη ΑΑΔΕ. Επιλέξτε ακίνητο με συντεταγμένες και πατήστε «Τιμή ζώνης».", "Πίνακες ζώνης", MessageBoxButton.OK, MessageBoxImage.Information); return; }
-        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(lastZone.PinakesUrl != "" ? lastZone.PinakesUrl : lastZone.CommercialUrl) { UseShellExecute = true }); }
+        if (!Ui.IsWebLink(lastZone.PinakesUrl != "" ? lastZone.PinakesUrl : lastZone.CommercialUrl, out var link)) { Dlg.Show("Ο σύνδεσμος των πινάκων δεν είναι διεύθυνση ιστού.", "Πίνακες ζώνης", MessageBoxButton.OK, MessageBoxImage.Warning); return; }
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(link!.AbsoluteUri) { UseShellExecute = true }); }
         catch (Exception ex) { Dlg.Show(ex.Message, "Πίνακες ζώνης", MessageBoxButton.OK, MessageBoxImage.Warning); }
     }
 

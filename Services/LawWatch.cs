@@ -68,7 +68,7 @@ public class LawWatchService
     public LawWatchService(Rules r, HttpClient? client = null)
     {
         W = r.LawWatch;
-        http = client ?? new HttpClient { Timeout = TimeSpan.FromSeconds(40) };
+        http = client ?? new HttpClient { Timeout = TimeSpan.FromSeconds(40), MaxResponseContentBufferSize = 200_000_000 };
         if (!http.DefaultRequestHeaders.UserAgent.Any()) http.DefaultRequestHeaders.UserAgent.ParseAdd("EnfiaPro-LawWatch/1.0");
     }
 

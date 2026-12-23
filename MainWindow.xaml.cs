@@ -542,8 +542,8 @@ public partial class MainWindow : Window
     void LawOpen_Click(object s, RoutedEventArgs e)
     {
         if (ListAlerts.SelectedItem is not LawAlert a || string.IsNullOrWhiteSpace(a.Url)) { Status.Text = "Η εγγραφή δεν έχει σύνδεσμο."; return; }
-        if (!Uri.TryCreate(a.Url, UriKind.Absolute, out var link) || (link.Scheme != Uri.UriSchemeHttps && link.Scheme != Uri.UriSchemeHttp)) { Status.Text = "Ο σύνδεσμος της εγγραφής δεν είναι διεύθυνση ιστού."; return; }
-        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(link.AbsoluteUri) { UseShellExecute = true }); }
+        if (!Ui.IsWebLink(a.Url, out var link)) { Status.Text = "Ο σύνδεσμος της εγγραφής δεν είναι διεύθυνση ιστού."; return; }
+        try { System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(link!.AbsoluteUri) { UseShellExecute = true }); }
         catch (Exception ex) { Status.Text = "Δεν άνοιξε ο σύνδεσμος: " + ex.Message; }
     }
 
