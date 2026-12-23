@@ -24,7 +24,7 @@
       <StackPanel Orientation="Horizontal" Margin="0,2"><CheckBox x:Name="FhPlot" Content="Αγορά οικοπέδου (όχι κατοικίας)" VerticalAlignment="Center"/>
         <TextBlock Text="Ήδη κατεχόμενα ακίνητα (τ.μ.):" Margin="16,0,6,0" VerticalAlignment="Center"/><TextBox x:Name="FhOwned" Width="70" Text="0"/></StackPanel>
     </StackPanel>
-    <Button Content="Υπολογισμός" Click="Calc" Margin="0,8" Padding="8,2" HorizontalAlignment="Left"/>
+    <Button x:Name="CalcButton" Content="Υπολογισμός" Click="Calc" Margin="0,8" Padding="8,2" HorizontalAlignment="Left"/>
     <Expander Header="Άρση απαλλαγής πρώτης κατοικίας (άρθρο 44)" Margin="0,8,0,0">
       <StackPanel Margin="8,4">
         <StackPanel Orientation="Horizontal" Margin="0,2"><TextBlock Text="Αξία που απαλλάχθηκε €:" Width="250"/><TextBox x:Name="CbEx" Width="110"/></StackPanel>

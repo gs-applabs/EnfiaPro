@@ -32,7 +32,7 @@ public class ResidenceValueWindow : Window
         Row(sp, "Συντελεστής εμπορικότητας Σ.Ε. οδού:", se); Row(sp, "Πρόσοψη:", front); Row(sp, "Παλαιότητα (έτη):", age); Row(sp, "Ποσοστό κυριότητας (%):", share);
         sp.Children.Add(storage); var fl = new WrapPanel(); fl.Children.Add(pres); fl.Children.Add(expr); fl.Children.Add(unf); foreach (CheckBox c in fl.Children) c.Margin = new Thickness(0, 4, 14, 4); sp.Children.Add(fl);
         var calc = new Button { Content = "Υπολογισμός", Margin = new Thickness(0, 8, 8, 8) }; calc.Click += (_, _) => Calc();
-        var apply = new Button { Content = "Εγγραφή στην «Αντικειμενική αξία» του ακινήτου" }; apply.Click += (_, _) => { if (last == null) Calc(); if (last != null) { p.ObjectiveValue = (double)last100; DialogResult = true; } };
+        var apply = new Button { Content = "Εγγραφή στην «Αντικειμενική αξία» του ακινήτου" }; apply.Click += (_, _) => { Calc(); if (last != null) { p.ObjectiveValue = (double)last100; DialogResult = true; } };
         pFront.ItemsSource = new[] { "Καμία πρόσοψη (0,80)", "Μία οδός (1,00)", "Δύο+ οδοί / οδός και πλατεία (1,08)" }; pFront.SelectedIndex = 1;
         pCond.ItemsSource = new[] { "Κανονικό", "Μη οικοδομήσιμο, δεν τακτοποιείται (0,60)", "Μη οικοδομήσιμο, τακτοποιείται (0,80)", "Απαλλοτριωτέο (0,80)", "Αναστολή οικοδομικών αδειών (0,90)" }; pCond.SelectedIndex = 0;
         var psp = new StackPanel { Margin = new Thickness(6) }; Row(psp, "Συντελεστής οικοπέδου Σ.Ο.:", pCoef); Row(psp, "Συνολική τιμή εκκίνησης (€/τ.μ.):", pStart); Row(psp, "Επιφάνεια οικοπέδου (τ.μ.):", pArea);
@@ -59,6 +59,9 @@ public class ResidenceValueWindow : Window
     }
     void Calc()
     {
+        var fields = new List<(TextBox, string, bool)> { (zone, "Τιμή ζώνης", false), (main, "Κύριοι χώροι", false), (aux, "Βοηθητικοί χώροι", false), (se, "Συντελεστής εμπορικότητας", false), (age, "Παλαιότητα", true), (share, "Ποσοστό κυριότητας", false) };
+        if (plotEx.IsExpanded) fields.AddRange(new[] { (pCoef, "Σ.Ο.", false), (pStart, "Τιμή εκκίνησης", false), (pArea, "Επιφάνεια οικοπέδου", false), (pSao, "Σ.Α.Ο.", false), (pBuilt, "Υφιστάμενα κτίσματα", false) });
+        if (Ui.RejectInvalidNumbers(outBox, fields.ToArray())) { last = null; return; }
         try
         {
             var (total, steps) = Compute((double)N(share.Text)); var (full, _) = Compute(100);

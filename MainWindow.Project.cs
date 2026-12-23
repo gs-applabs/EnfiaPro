@@ -45,7 +45,7 @@ public partial class MainWindow
         MarkDirty();
     }
     void Item_Changed(object? s, PropertyChangedEventArgs e) => MarkDirty();
-    void Meta_Changed(object s, RoutedEventArgs e) { if (IsLoaded) MarkDirty(); }
+    void Meta_Changed(object s, RoutedEventArgs e) { if (IsLoaded) { MarkHouseholdInput(); MarkDirty(); } }
     void MarkDirty() { if (restoring) return; dirty = true; UpdateTitle(); }
     void UpdateTitle() =>
         Title = $"ΕΝΦΙΑ Pro  v{AppSettings.Version}  —  {(currentPath == null ? "Χωρίς τίτλο" : Path.GetFileName(currentPath))}{(dirty ? " *" : "")}";
@@ -70,9 +70,21 @@ public partial class MainWindow
     void E9Kind_Changed(object s, SelectionChangedEventArgs e) { if (IsLoaded) MarkDirty(); }
 
     static decimal Dec(string t) => Services.GreekNumber.Parse(t);
+    bool HouseholdInputValid => !string.IsNullOrWhiteSpace(HhIncome.Text) && GreekNumber.IsValidInput(HhIncome.Text)
+        && GreekNumber.IsValidInput(HhChildren.Text, integer: true) && GreekNumber.IsValidInput(HhOther.Text, integer: true);
+    void MarkHouseholdInput()
+    {
+        foreach (var (box, ok) in new[] { (HhIncome, !string.IsNullOrWhiteSpace(HhIncome.Text) && GreekNumber.IsValidInput(HhIncome.Text)),
+            (HhChildren, GreekNumber.IsValidInput(HhChildren.Text, integer: true)), (HhOther, GreekNumber.IsValidInput(HhOther.Text, integer: true)) })
+        {
+            if (ok || HhUse.IsChecked != true) { box.ClearValue(Control.BorderBrushProperty); box.ClearValue(FrameworkElement.ToolTipProperty); continue; }
+            box.BorderBrush = System.Windows.Media.Brushes.Red; box.ToolTip = "Μη έγκυρος αριθμός. Η μείωση χαμηλού εισοδήματος δεν εφαρμόζεται.";
+            Status.Text = "⚠ Διορθώστε τα στοιχεία νοικοκυριού· η μείωση χαμηλού εισοδήματος δεν εφαρμόζεται.";
+        }
+    }
     HouseholdInfo ReadHousehold() => new()
     {
-        EntityKind = Math.Max(0, HhEntity.SelectedIndex), Provided = HhUse.IsChecked == true, FamilyIncome = Dec(HhIncome.Text), Married = HhMarried.IsChecked == true,
+        EntityKind = Math.Max(0, HhEntity.SelectedIndex), Provided = HhUse.IsChecked == true && HouseholdInputValid, FamilyIncome = Dec(HhIncome.Text), Married = HhMarried.IsChecked == true,
         Children = (int)Dec(HhChildren.Text), OtherDependents = (int)Dec(HhOther.Text), Disability80 = HhDisab.IsChecked == true, TaxResident = HhResident.IsChecked == true
     };
     void ApplyHousehold(HouseholdInfo h)

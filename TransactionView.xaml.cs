@@ -11,6 +11,7 @@ public partial class TransactionView : UserControl
     static decimal P(string t) => Services.GreekNumber.Parse(t);
     void Calc(object s, RoutedEventArgs e)
     {
+        if (Ui.RejectInvalidNumbers(Out, (Price, "Τίμημα", false), (Obj, "Αντικειμενική αξία", false), (FhKids, "Τέκνα", true), (FhOwned, "Ήδη κατεχόμενα τ.μ.", false))) return;
         if (NewBuild.IsChecked == true)
         {
             var vr = new TransactionTaxService(rules).Vat(TxDate.SelectedDate ?? DateTime.Today, P(Price.Text), true, VatSusp.IsChecked == true);

@@ -127,6 +127,15 @@ public class E9CheckWindow : Window
             tOut.Text = sb.ToString();
             return;
         }
+        var invalid = new[] { (tChangeYear, "Έτος μεταβολής", true), (tDiff, "Διαφορά φόρου", false), (tYears, "Έτη με ίδιες μεταβολές", true), (tUnpaid, "Ανεξόφλητος φόρος", false) }
+            .Where(f => !Services.GreekNumber.IsValidInput(f.Item1.Text, f.Item3)).Select(f => f.Item2)
+            .Concat(new[] { (tSubmitted, "Ημερομηνία υποβολής"), (tIssued, "Ημερομηνία εκκαθαριστικού"), (tPaid, "Ημερομηνία πληρωμής") }.Where(f => f.Item1.Text.Trim() != "" && Dt(f.Item1.Text) == null).Select(f => f.Item2 + " (ηη/μμ/εεεε)")).ToList();
+        if (invalid.Count > 0)
+        {
+            sb.AppendLine("  ⚠ Δεν υπολογίστηκαν. Διορθώστε: " + string.Join(", ", invalid) + ".");
+            tOut.Text = sb.ToString();
+            return;
+        }
         int cy = (int)D(tChangeYear.Text); if (cy < 2000) cy = taxYear - 1;
         var unpaid = D(tUnpaid.Text) > 0 ? D(tUnpaid.Text) : 0m;
         var inp = new PenaltyInput

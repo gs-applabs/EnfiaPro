@@ -14,6 +14,8 @@ public partial class DonationView : UserControl
     string TagOf(ComboBox c) => (c.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "";
     void Calc(object s, RoutedEventArgs e)
     {
+        if (Ui.RejectInvalidNumbers(Out, (Val, "Αξία δωρεάς", false), (Prior, "Προγενέστερες δωρεές", false), (FhKids, "Τέκνα", true), (AgVal, "Αξία έκτασης", false), (AgStr, "Στρέμματα", false),
+            (AgPrior, "Προηγούμενο αφορολόγητο €", false), (AgPriorStr, "Προηγούμενα στρέμματα", false))) return;
         try
         {
             var asset = Enum.Parse<DonationAsset>(TagOf(Kind)); decimal v = P(Val.Text);

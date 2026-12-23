@@ -73,7 +73,8 @@ public partial class InheritanceView : UserControl
     void Intestate(object s, RoutedEventArgs e)
     {
         if (!DateTime.TryParseExact(Death.Text, "dd/MM/yyyy", CultureInfo.InvariantCulture, DateTimeStyles.None, out var dd)) { Out.Text = "Μη έγκυρη ημερομηνία θανάτου."; return; }
-        int n = (int)Math.Max(0, P(IntKids.Text)); bool sp = IntSpouse.IsChecked == true;
+        if (Ui.RejectInvalidNumbers(Out, (IntKids, "Τέκνα", true))) return;
+        int n = (int)P(IntKids.Text); bool sp = IntSpouse.IsChecked == true;
         if (n == 0) { Out.Text = "Δώστε τουλάχιστον 1 τέκνο (η εφαρμογή καλύπτει μόνο την 1η τάξη: σύζυγος + τέκνα)."; return; }
         bool newLaw = dd >= new DateTime(2026, 9, 16); decimal spouse = !sp ? 0m : newLaw && n == 1 ? 100m / 3m : 25m;
         heirs.Clear();
@@ -113,6 +114,8 @@ public partial class InheritanceView : UserControl
     static decimal P(string t) => Services.GreekNumber.Parse(t);
     void Calc(object s, RoutedEventArgs e)
     {
+        if (Ui.RejectInvalidNumbers(Out, (Shares, "Εισηγμένες μετοχές", false), (Unlisted, "Μη εισηγμένες μετοχές", false), (Money, "Χρηματικά ποσά", false), (Other, "Λοιπά περιουσιακά", false),
+            (Debts, "Χρέη", false), (Late, "Μήνες καθυστέρησης", true))) return;
         try
         {
             RevealUsedGroups();

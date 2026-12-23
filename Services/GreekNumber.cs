@@ -26,6 +26,10 @@ public static partial class GreekNumber
         return s != null && decimal.TryParse(Normalize(s), NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out value);
     }
 
+    /// Έγκυρη μη αρνητική τιμή εισόδου. Το κενό θεωρείται έγκυρο (= 0) εκτός αν ζητηθεί διαφορετικά από τον καλούντα.
+    public static bool IsValidInput(string? s, bool integer = false) =>
+        string.IsNullOrWhiteSpace(s) || (TryParse(s, out var v) && v >= 0 && (!integer || (v == decimal.Truncate(v) && v <= int.MaxValue)));
+
     /// Κενό ή μη έγκυρο κείμενο δίνει 0 (πεδία υπολογιστών).
     public static decimal Parse(string? s) => TryParse(s, out var v) ? v : 0m;
 

@@ -27,6 +27,14 @@ public static class Ui
             for (DependencyObject? d = tb; d != null; d = System.Windows.Media.VisualTreeHelper.GetParent(d)) if (d is DataGrid) return;
             calc(); e.Handled = true;
         };
+    /// Άκυρο πεδίο δεν υπολογίζεται σιωπηλά ως 0: γράφει στο αποτέλεσμα ποιο πεδίο φταίει και δίνει true.
+    public static bool RejectInvalidNumbers(TextBox output, params (TextBox Box, string Label, bool Integer)[] fields)
+    {
+        var bad = fields.Where(f => !Services.GreekNumber.IsValidInput(f.Box.Text, f.Integer)).ToList();
+        if (bad.Count == 0) return false;
+        output.Text = "⚠ Δεν έγινε υπολογισμός. Διορθώστε:" + string.Concat(bad.Select(f => $"{Environment.NewLine}• {f.Label}: «{f.Box.Text}» ({(f.Integer ? "ακέραιος αριθμός" : "αριθμός, π.χ. 1.250,50")}, όχι αρνητικός)"));
+        return true;
+    }
     public static TextBlock Muted(TextBlock t) { t.SetResourceReference(TextBlock.ForegroundProperty, "MutedBrush"); return t; }
 
     /// Κουμπιά «Αντιγραφή / Αποθήκευση .txt / Εκτύπωση» πάνω από ένα πλαίσιο αποτελέσματος (κληρονομιά, δωρεά, ΦΜΑ).
