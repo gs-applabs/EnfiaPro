@@ -1,8 +1,8 @@
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/banner-dark.svg"/><source media="(prefers-color-scheme: light)" srcset="docs/banner-light.svg"/><img src="docs/banner-light.svg" alt="EnfiaPro" width="100%"/></picture></p>
 
-<p align="center"><b>PRIVATE DEVELOPMENT · ΙΔΙΩΤΙΚΗ ΑΝΑΠΤΥΞΗ</b><br/><sub>Prepared for a future launch only after explicit owner approval.</sub></p>
+<p align="center"><b>PUBLIC REPOSITORY · ΔΗΜΟΣΙΟ ΑΠΟΘΕΤΗΡΙΟ</b><br/><sub>All rights reserved · Με επιφύλαξη παντός δικαιώματος.</sub></p>
 
-<p align="center"><a href="docs/GS-APP-LABS-FAQ.md">Private FAQ / Συχνές ερωτήσεις</a> · <a href="../../issues/new/choose">Feedback / Προτάσεις</a></p>
+<p align="center"><a href="docs/GS-APP-LABS-FAQ.md">FAQ / Συχνές ερωτήσεις</a> · <a href="../../issues/new/choose">Feedback / Προτάσεις</a></p>
 
 <p align="center"><b>Greek property taxation</b><br/>Υπολογισμοί φόρων ακινήτων με ιστορικούς κανόνες και τεκμηρίωση.</p>
 <p align="center"><a href="../../releases">Releases / Εκδόσεις</a> · <a href="../../issues">Issues</a> · <a href="../../actions">Builds / CI</a></p>
@@ -33,9 +33,9 @@ Greek property taxation with date-aware rules, local data and documented legal s
 ### Technical profile / Τεχνικά στοιχεία
 
 - **Platform / Πλατφόρμα:** Windows 10/11 x64 · WPF · .NET 11 Desktop Runtime.
-- **Status / Κατάσταση:** README documents v3.3.0; private development. Tax calculations require review against applicable law; no claim of official certification.
+- **Status / Κατάσταση:** README documents v3.3.0; under active development. Tax calculations require review against applicable law; no claim of official certification.
 - **Documentation / Τεκμηρίωση:** See the detailed scope, date coverage, license and workflow documentation below.
-- **Access / Πρόσβαση:** Private repository; no public distribution is implied. / Ιδιωτικό αποθετήριο, χωρίς δημόσια διάθεση.
+- **Access / Πρόσβαση:** Public repository; releases are published here. All rights reserved. / Δημόσιο αποθετήριο με εκδόσεις στα Releases· με επιφύλαξη παντός δικαιώματος.
 
 ---
 
@@ -139,7 +139,7 @@ Greek property taxation with date-aware rules, local data and documented legal s
 3. Εκτελέστε τον installer· κατεβάζει αυτόματα το Microsoft .NET 11 Desktop Runtime αν λείπει. Για OCR ΦΕΚ ενεργοποιήστε στα Windows τη γλώσσα «Ελληνικά» με την προαιρετική λειτουργία «Αναγνώριση κειμένου».
 
 ### Ενημέρωση της εφαρμογής
-Η εφαρμογή μπορεί να ελέγχει και να εγκαθιστά νέες εκδόσεις της, **αλλά είναι ανενεργή μέχρι να ορίσετε πηγή** (Ρυθμίσεις → Ενημέρωση): αρχείο `manifest.json` με `version`, `url`, `sha256`, `notes` σε διεύθυνση https, κοινόχρηστο φάκελο ή τοπικό αρχείο. Το αποθετήριο είναι ιδιωτικό και η εφαρμογή δεν περιέχει κανένα token· βλ. [`docs/UPDATE-HOSTING-OPTIONS.md`](docs/UPDATE-HOSTING-OPTIONS.md). Κάθε λήψη ελέγχεται με SHA-256 (και υπογραφή, αν υπάρχει) πριν εκτελεστεί· αν δεν ταιριάζει, δεν εκτελείται τίποτα.
+Ο χειροκίνητος έλεγχος ενημέρωσης χρησιμοποιεί από προεπιλογή τις εκδόσεις αυτού του αποθετηρίου στο GitHub. Ο αυτόματος έλεγχος μένει **ανενεργός μέχρι να ορίσετε πηγή** (Ρυθμίσεις → Ενημέρωση): η παραπάνω ή αρχείο `manifest.json` με `version`, `url`, `sha256`, `notes` σε διεύθυνση https, κοινόχρηστο φάκελο ή τοπικό αρχείο. Η εφαρμογή δεν περιέχει κανένα token· βλ. [`docs/UPDATE-HOSTING-OPTIONS.md`](docs/UPDATE-HOSTING-OPTIONS.md). Κάθε λήψη ελέγχεται με SHA-256 (και υπογραφή, αν υπάρχει) πριν εκτελεστεί· αν δεν ταιριάζει, δεν εκτελείται τίποτα.
 
 ### Δεδομένα χρήστη
 `%APPDATA%\EnfiaPro` (ρυθμίσεις, cache ζωνών, σχέδια κανόνων, υπενθυμίσεις, αυτόματο αντίγραφο). Οι φάκελοι πελατών είναι αρχεία `.enfia` (JSON). Μεταφορά: Αρχείο → «Αντίγραφο ασφαλείας δεδομένων χρήστη (ZIP)» / «Επαναφορά δεδομένων από αντίγραφο…».
