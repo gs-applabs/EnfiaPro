@@ -48,7 +48,7 @@ public class ViewConstructionTests
     [Fact] public void DashboardDoesNotShowOkBeforeOrAfterExpiredLawReview()
     {
         var now = new DateTime(2026, 12, 20);
-        Assert.Equal("Ανεξέλεγκτο", EnfiaPro.DashboardView.LawReviewStatus(0, default, now));
+        Assert.Equal("Δεν ελέγχθηκε", EnfiaPro.DashboardView.LawReviewStatus(0, default, now));
         Assert.Equal("Έλεγχος απαιτείται", EnfiaPro.DashboardView.LawReviewStatus(0, now.AddDays(-31), now));
         Assert.Equal("Έλεγχος απαιτείται", EnfiaPro.DashboardView.LawReviewStatus(0, now.AddDays(1), now));
         Assert.Equal("ΟΚ", EnfiaPro.DashboardView.LawReviewStatus(0, now.AddDays(-1), now));

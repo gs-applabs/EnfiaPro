@@ -74,7 +74,7 @@ public class DashboardView : UserControl
         lastRun == default || lastRun > now || (now - lastRun).TotalDays > 30;
 
     internal static string LawReviewStatus(int pending, DateTime lastRun, DateTime now) =>
-        pending > 0 ? pending + " εκκρεμούν" : lastRun == default ? "Ανεξέλεγκτο" :
+        pending > 0 ? pending + " εκκρεμούν" : lastRun == default ? "Δεν ελέγχθηκε" :
         LawReviewOverdue(lastRun, now) ? "Έλεγχος απαιτείται" : "ΟΚ";
 
     // Reuse the existing themed buttons, wrapping equally sized cards across the
