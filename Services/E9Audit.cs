@@ -64,6 +64,8 @@ public class E9AuditService
         }
         else lines.Add("Η δήλωση είναι εμπρόθεσμη → δεν επιβάλλεται πρόστιμο εκπρόθεσμης υποβολής.");
 
+        if (P.AmnestyNote != "" && i.ChangeYear <= P.AmnestyToYear) lines.Add("ℹ " + P.AmnestyNote);
+
         if (i.Inaccurate)
         {
             // ΚΦΔ άρθρο 54 παρ.4: 100 € για ανακριβές Ε9 (αντί του προστίμου εκπρόθεσμης αν συντρέχουν και τα δύο, επιβάλλεται ένα πρόστιμο 100 € ανά δήλωση)

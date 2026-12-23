@@ -17,6 +17,7 @@ public class Pen
     public double InaccurateE9FinePctOfDifference { get; set; }
     public List<FineStep> InaccurateScale { get; set; } = new();
     public double DigitalFeePct { get; set; }
+    public int AmnestyToYear { get; set; } public string AmnestyNote { get; set; } = "";
     public int E9DeadlineMonth { get; set; } = 1; public int E9DeadlineDay { get; set; } = 31;
     public bool Verify { get; set; } public bool InterestVerify { get; set; }
 }
@@ -47,6 +48,7 @@ public class Rules
     public List<Change> Changelog { get; set; } = new();
     public InhTax InheritanceTax { get; set; } = new();
     public SmallVillageRule SmallVillage { get; set; } = new();
+    public DatedNote Crypto { get; set; } = new();
     public TxTax TransactionTax { get; set; } = new();
     public UsufructRule Usufruct { get; set; } = new();
     public LawWatchRule LawWatch { get; set; } = new();
@@ -148,10 +150,19 @@ public class FirstHomeRule
 }
 
 public class AgeSpecialRule { public int BuiltBeforeYear { get; set; } public double BuiltBeforeYearCoef { get; set; } = 1; public int OlderThanYears { get; set; } = 1000; public double OlderThanYearsCoef { get; set; } = 1; }
+/// Σημείωση που εμφανίζεται για γεγονότα από την ημερομηνία From και μετά.
+public class DatedNote
+{
+    public string From { get; set; } = ""; public string Note { get; set; } = "";
+    public bool Applies(DateTime date) => Note != "" && DateTime.TryParse(From, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var f) && date >= f;
+}
+
 public class SmallVillageRule
 {
     public double DiscountPct { get; set; } public int ReductionYear { get; set; } public int FullExemptionFromYear { get; set; } = 9999;
     public double MaxResidenceValue { get; set; } public int MaxPopulation { get; set; } public int BorderMaxPopulation { get; set; } public bool Verify { get; set; }
+    /// Όρια πληθυσμού για την πλήρη απαλλαγή (από FullExemptionFromYear), αν διαφέρουν από της μείωσης.
+    public int MaxPopulationFromExemption { get; set; } public int BorderMaxPopulationFromExemption { get; set; }
 }
 
 public class FloorSe { public double MinSe { get; set; } public List<double> Coef { get; set; } = new(); }   // Coef: υπόγειο, ισόγειο, 1ος … 5ος, 6ος+
@@ -220,6 +231,7 @@ public class UseBanRule { public double OutsidePlanPct { get; set; } = 30; publi
 public class TxTax
 {
     public string MunicipalLevyFrom { get; set; } = "0001-01-01";   // 3% υπέρ δήμων/κοινοτήτων (β.δ. 24/9–20/10/1958, ισχύς 20.10.1958)
+    public double NonEuHomeRatePct { get; set; } public string NonEuHomeFrom { get; set; } = "";
     public double FmaRatePct { get; set; } public double MunicipalLevyPctOnTax { get; set; } public double OtherLevyPctOnTax { get; set; }
     public string SaleBasis { get; set; } = ""; public string AuctionBasis { get; set; } = "";
     public Dictionary<string, double> ReducedFactors { get; set; } = new();

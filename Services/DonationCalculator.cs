@@ -16,6 +16,7 @@ public class DonationCalculator
         if (era == null || era.Kind == "missing") throw new InvalidOperationException($"Δωρεές/γονικές παροχές {date:dd/MM/yyyy}: " + (era?.Note ?? "δεν υπάρχει καθεστώς") + " – ο υπολογισμός γίνεται πάντα με τον νόμο της ημερομηνίας, γι' αυτό δεν εφαρμόζεται ο σημερινός κανόνας.");
         if (era.Kind == "scale") return Scaled(era, date, category, asset, value, priorTaxable, home, parental, otherParentDeceased, relation);
         var inh = new InheritanceCalculator(R); var rg = inh.RegimeFor(date); var d = R.Donation; var notes = new List<string>();
+        if (asset != DonationAsset.RealEstate && R.Crypto.Applies(date)) notes.Add(R.Crypto.Note);
         if (rg.Type != "progressive") throw new InvalidOperationException("Δεν υπάρχει καθεστώς φορολογίας δωρεών για την ημερομηνία αυτή.");
         decimal fhEx = 0m;
         if (asset == DonationAsset.RealEstate && home != null && home.FirstHome && home.HomeValue > 0)

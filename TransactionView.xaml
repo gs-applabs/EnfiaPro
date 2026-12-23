@@ -13,6 +13,7 @@
     <CheckBox x:Name="NewBuild" Content="Πρώτη μεταβίβαση νεόδμητου από κατασκευαστή (οικοδομική άδεια από 1.1.2006) – ΦΠΑ αντί ΦΜΑ" Margin="0,10,0,0"/>
     <CheckBox x:Name="VatSusp" Content="Ο κατασκευαστής έχει υπαχθεί στην αναστολή ΦΠΑ (ΑΑΔΕ)" Margin="22,2,0,0" IsEnabled="{Binding IsChecked, ElementName=NewBuild}"/>
     <CheckBox x:Name="Agri" Content="Αγορά γεωργικής/κτηνοτροφικής έκτασης από αγρότη (ειδική αγροτική απαλλαγή, άρθρα 46–47)" Margin="0,10,0,0"/>
+    <CheckBox x:Name="NonEu" Content="Αγορά κατοικίας από φορολογικό κάτοικο εκτός ΕΕ/ΕΟΧ (ΦΜΑ 15% από 1.7.2027)" Margin="0,10,0,0"/>
     <CheckBox x:Name="FhOn" Content="Ειδική απαλλαγή αγοράς πρώτης κατοικίας / οικοπέδου (άρθρα 40–44 ΚΦΠ)" Margin="0,10,0,2"/>
     <StackPanel x:Name="FhPanel" Margin="22,0,0,0" IsEnabled="{Binding IsChecked, ElementName=FhOn}">
       <StackPanel Orientation="Horizontal" Margin="0,2"><TextBlock Text="Οικογενειακή κατάσταση:" Width="240"/>

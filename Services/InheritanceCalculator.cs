@@ -164,6 +164,7 @@ public class InheritanceCalculator
         if (d > 0) w.Add($"Τα χρέη ({debts:N2} €) υπερβαίνουν την περιουσία κατά {d:N2} € – η καθαρή περιουσία είναι 0 (δεν δημιουργείται αρνητική μερίδα).");
         decimal net = re + shares + unl + other + mon;
         if (rg.Law != "") w.Add($"Εφαρμόστηκε το καθεστώς {rg.Law} (ημερομηνία θανάτου {death:dd/MM/yyyy}).");
+        if (otherAssets > 0 && R.Crypto.Applies(death)) w.Add(R.Crypto.Note);
         if (Math.Abs(heirs.Sum(h => h.SharePct) - 100) > 0.001) w.Add("Τα ποσοστά κληρονόμων δεν αθροίζουν 100%.");
         var res = new List<HeirResult>();
         foreach (var h in heirs)

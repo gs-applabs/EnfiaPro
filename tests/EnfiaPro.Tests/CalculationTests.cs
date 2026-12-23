@@ -87,6 +87,15 @@ public class EnfiaTests
     public void UnfinishedBuilding_Factor04() { var p = B(); p.Unfinished = true; Assert.Equal(148.00m, Calc(p).MainTax); }
 
     [Fact]
+    public void LargerVillageIsExemptOnlyFrom2027()
+    {
+        var p = B(); p.IsMainResidence = true; p.SmallVillage2027 = true; p.Region = "Θεσσαλίας";
+        var plain = B();
+        Assert.Equal(Calc(plain, 2026).Items[0].MainTax, Calc(p, 2026).Items[0].MainTax);
+        Assert.Equal(0m, Calc(p, 2027).Items[0].MainTax);
+    }
+
+    [Fact]
     public void SmallVillage_2026_Half_2027_Exempt()
     {
         var p = B(); p.IsMainResidence = true; p.SmallVillage = true; p.Region = "Θεσσαλίας";

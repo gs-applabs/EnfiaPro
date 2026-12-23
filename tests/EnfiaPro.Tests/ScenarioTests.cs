@@ -431,7 +431,8 @@ public class VatNewBuildTests
     [Fact] public void Vat2018_24pct_Vat24000() { var v = S().Vat(new DateTime(2018, 3, 1), 100000m, true, false); Assert.Equal(24m, v.RatePct); Assert.Equal(24000m, v.Vat); Assert.Equal(124000m, v.Gross); }
     [Fact] public void Vat2026_Suspended_NoVat() => Assert.False(S().Vat(new DateTime(2026, 10, 1), 100000m, true, true).Applies);
     [Fact] public void Vat2026_NotSuspended_Applies() => Assert.True(S().Vat(new DateTime(2026, 10, 1), 100000m, true, false).Applies);
-    [Fact] public void Vat2027_SuspendedFlagIgnored() => Assert.True(S().Vat(new DateTime(2027, 2, 1), 100000m, true, true).Applies);
+    [Fact] public void Vat2028_SuspendedFlagIgnored() => Assert.True(S().Vat(new DateTime(2028, 2, 1), 100000m, true, true).Applies);
+    [Fact] public void Vat2027_Suspended_NoVat() => Assert.False(S().Vat(new DateTime(2027, 2, 1), 100000m, true, true).Applies);
     [Fact] public void OldPermit_NoVat() => Assert.False(S().Vat(new DateTime(2018, 3, 1), 100000m, false, false).Applies);
     [Fact] public void March2010_21pct() => Assert.Equal(21m, S().Vat(new DateTime(2010, 3, 20), 100000m, true, false).RatePct);
 }

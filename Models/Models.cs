@@ -44,9 +44,10 @@ public partial class PropertyItem : Notifier
     public string Community { get => _c; set => Set(ref _c, value); }
     public double ObjectiveValue { get => _ov; set => Set(ref _ov, value); }
     public double CommercialValue { get => _cv; set => Set(ref _cv, value); }
-    bool _mr, _sv, _unf, _ex, _spb, _agr, _cs, _lease, _bus, _vac, _zt; double _cx, _cy, _aba; UseBan _ub; FieldUse _fu; FieldHouse _fh;
+    bool _mr, _sv, _sv27, _unf, _ex, _spb, _agr, _cs, _lease, _bus, _vac, _zt; double _cx, _cy, _aba; UseBan _ub; FieldUse _fu; FieldHouse _fh;
     public bool IsMainResidence { get => _mr; set => Set(ref _mr, value); }
     public bool SmallVillage { get => _sv; set => Set(ref _sv, value); } // οικισμός ≤1.500 κατ. (≤1.700 σε παραμεθόριες περιοχές)
+    public bool SmallVillage2027 { get => _sv27; set => Set(ref _sv27, value); } // 1.501–2.000 κατ. (1.701–2.200 παραμεθόριες): απαλλαγή από 2027
     public bool Exempt { get => _ex; set => Set(ref _ex, value); }       // απαλλαγή βάσει άρθρων 10/17 ΚΦΠ (π.χ. πληγείσες περιοχές, Δ. Σουφλίου)
     public double FieldBaseValue { get => _aba; set => Set(ref _aba, value); }     // ελάχιστη Αρχική Βασική Αξία (Α.Β.Α.) €/τ.μ. Δημοτικής Ενότητας (αποφάσεις ΥΠΕΘΟ άρθρου 5)
     public FieldUse FieldUsage { get => _fu; set => Set(ref _fu, value); }

@@ -35,7 +35,7 @@ public class PropertyForm : UserControl
         Check("Απαλλοτρίωση", nameof(PropertyItem.FieldExpropriated), new[] { PropKind.Field }); Combo("Κατοικία εντός γηπέδου", nameof(PropertyItem.HouseOnField), typeof(FieldHouse), choices["HouseOnField"], new[] { PropKind.Field });
         Section("Αξία και φορολογικά", null);
         Num("Αντικειμενική αξία (€)", nameof(PropertyItem.ObjectiveValue), new[] { PropKind.Building, PropKind.Land }); Num("Εμπορική αξία (€) – εκτός ΑΠΑΑ", nameof(PropertyItem.CommercialValue));
-        Check("Οικισμός ≤1.500 κατ. (μικροί οικισμοί)", nameof(PropertyItem.SmallVillage), new[] { PropKind.Building }); Check("Απαλλαγή (άρθρα 10/17 ΚΦΠ)", nameof(PropertyItem.Exempt));
+        Check("Οικισμός ≤1.500 κατ. (μικροί οικισμοί)", nameof(PropertyItem.SmallVillage), new[] { PropKind.Building }); Check("Οικισμός 1.501–2.000 κατ. (απαλλαγή από 2027)", nameof(PropertyItem.SmallVillage2027), new[] { PropKind.Building }); Check("Απαλλαγή (άρθρα 10/17 ΚΦΠ)", nameof(PropertyItem.Exempt));
         Combo("Μερική απαγόρευση χρήσης", nameof(PropertyItem.PartialBan), typeof(UseBan), choices["PartialBan"]);
         var progs = new List<KeyValuePair<string, string>> { new("", "— καμία —") };
         if (rules != null) progs.AddRange(rules.EnfiaExemptions.Select(x => new KeyValuePair<string, string>(x.Id, x.Label)));

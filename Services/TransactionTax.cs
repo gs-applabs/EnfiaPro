@@ -32,7 +32,7 @@ public class TransactionTaxService
     readonly Rules R; public TransactionTaxService(Rules r) { R = r; }
 
     /// ΦΜΑ βαρύνει τον αγοραστή/υπερθεματιστή. Βάση: μεγαλύτερο μεταξύ τιμήματος και αντικειμενικής (κανόνας στο rules.json).
-    public TxResult Calculate(TxKind kind, decimal price, decimal objective, string reduction = "", FirstHomeInput? firstHome = null, bool agricultural = false, DateTime? date = null, bool fireServiceArea = false)
+    public TxResult Calculate(TxKind kind, decimal price, decimal objective, string reduction = "", FirstHomeInput? firstHome = null, bool agricultural = false, DateTime? date = null, bool fireServiceArea = false, bool nonEuBuyer = false)
     {
         var t = R.TransactionTax; var notes = new List<string>();
         TxRateEra? rateEra = null;
@@ -66,6 +66,13 @@ public class TransactionTaxService
             fma = Money.R(tx * factor); notes.Add("Κλίμακα ΦΜΑ της περιόδου: " + rateEra.Note);
         }
         else fma = Money.R(taxable * Money.D(t.FmaRatePct) / 100m * factor);
+        if (nonEuBuyer && t.NonEuHomeRatePct > 0 && DateTime.TryParse(t.NonEuHomeFrom, System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var nf))
+        {
+            if ((date ?? DateTime.Today) < nf) notes.Add($"Ο συντελεστής {t.NonEuHomeRatePct:0.##}% για αγοραστές εκτός ΕΕ/ΕΟΧ ισχύει για συμβόλαια από {nf:d/M/yyyy}· δεν εφαρμόστηκε.");
+            else if (kind != TxKind.Sale || agricultural) notes.Add($"Ο συντελεστής {t.NonEuHomeRatePct:0.##}% αφορά αγορά κατοικίας· δεν εφαρμόστηκε εδώ (για πλειστηριασμό κατοικίας ρωτήστε συμβολαιογράφο).");
+            else if (firstHome != null) notes.Add($"Οι δικαιούχοι της απαλλαγής πρώτης κατοικίας εξαιρούνται από τον συντελεστή {t.NonEuHomeRatePct:0.##}% (άρθρο 27 παρ.1Α)· δεν εφαρμόστηκε.");
+            else { fma = Money.R(taxable * Money.D(t.NonEuHomeRatePct) / 100m); notes.Add($"Αγορά κατοικίας από φορολογικό κάτοικο εκτός ΕΕ/ΕΟΧ: ΦΜΑ {t.NonEuHomeRatePct:0.##}% (ΚΦΠ άρθρο 27 παρ.1Α, ΦΕΚ Α΄188/2026)."); }
+        }
         decimal mun = date != null && date < DateTime.Parse(t.MunicipalLevyFrom, System.Globalization.CultureInfo.InvariantCulture) ? 0m : Money.R(fma * Money.D(t.MunicipalLevyPctOnTax) / 100m), oth = Money.R(fma * Money.D(t.OtherLevyPctOnTax) / 100m);
         notes.Add(firstHome == null ? "Δεν περιλαμβάνονται απαλλαγές (π.χ. πρώτη κατοικία), ΦΠΑ, συμβολαιογραφικά, δικαστικά έξοδα." : "Δεν περιλαμβάνονται ΦΠΑ, συμβολαιογραφικά, δικαστικά έξοδα.");
         return new TxResult(basis, fma, mun, oth, fma + mun + oth, notes);

@@ -20,7 +20,7 @@ public partial class TransactionView : UserControl
         TxResult x;
         try { x = new TransactionTaxService(rules).Calculate(Auction.IsChecked == true ? TxKind.Auction : TxKind.Sale, P(Price.Text), P(Obj.Text), (Red.SelectedItem as ComboBoxItem)?.Tag?.ToString() ?? "",
             FhOn.IsChecked == true ? new FirstHomeInput((FhStatus.SelectedItem as ComboBoxItem)?.Tag?.ToString() == "M" ? FamilyStatus.Married : FamilyStatus.Single,
-                int.TryParse(FhKids.Text, out var k) ? Math.Max(0, k) : 0, FhDis.IsChecked == true, FhPlot.IsChecked == true, (double)P(FhOwned.Text), FhThrace.IsChecked == true, FhRelative.IsChecked == true) : null, Agri.IsChecked == true, TxDate.SelectedDate, FireSvc.IsChecked == true); }
+                int.TryParse(FhKids.Text, out var k) ? Math.Max(0, k) : 0, FhDis.IsChecked == true, FhPlot.IsChecked == true, (double)P(FhOwned.Text), FhThrace.IsChecked == true, FhRelative.IsChecked == true) : null, Agri.IsChecked == true, TxDate.SelectedDate, FireSvc.IsChecked == true, NonEu.IsChecked == true); }
         catch (Exception ex) { Out.Text = "⚠ " + ex.Message; return; }
         var sb = new StringBuilder($"Βάση {x.Basis:N2}€\nΦΜΑ {x.Fma:N2}€\nΕισφορά υπέρ δήμων {x.Municipal:N2}€\nΛοιπές εισφορές {x.Other:N2}€\nΣΥΝΟΛΟ {x.Total:N2}€\n\n");
         foreach (var n in x.Notes) sb.AppendLine("⚠ " + n);

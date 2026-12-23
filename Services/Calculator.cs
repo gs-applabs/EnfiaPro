@@ -167,7 +167,9 @@ public class EnfiaCalculator
         var sv = R.SmallVillage;
         // ΑΑΔΕ Α.1063/2026 (Β΄1526): κατοικία = κτίσμα με κατηγορία 1 ή 2 (μπορεί να αποτελείται από περισσότερους ΑΤΑΚ)· το όριο των 400.000 € αφορά
         // τη συνολική αξία του 100% της πλήρους κυριότητας της κατοικίας (όλων των ΑΤΑΚ της), όχι το σύνολο της περιουσίας.
-        bool Candidate(PropertyItem q) => q.IsMainResidence && q.SmallVillage && q.Kind == PropKind.Building && E9Excel.EffectiveCategory(q) is "1" or "2"
+        // Από το έτος της πλήρους απαλλαγής το όριο πληθυσμού είναι ευρύτερο (ν. ΦΕΚ Α΄188/2026 άρθρο 15).
+        bool InVillage(PropertyItem q) => q.SmallVillage || (taxYear >= sv.FullExemptionFromYear && q.SmallVillage2027);
+        bool Candidate(PropertyItem q) => q.IsMainResidence && InVillage(q) && q.Kind == PropKind.Building && E9Excel.EffectiveCategory(q) is "1" or "2"
             && !((q.Region ?? "").Contains("Αττικ") && !(q.Unit ?? "").Contains("Νήσων"));
         decimal residenceValue = pl.Where(Candidate).Sum(q => Money.D(q.ObjectiveValue));
         for (int k = 0; k < items.Count; k++)
@@ -176,17 +178,17 @@ public class EnfiaCalculator
             if (!(Candidate(q) && residenceValue <= Money.D(sv.MaxResidenceValue))) continue;
             var it = items[k];
             if (taxYear >= sv.FullExemptionFromYear)
-            { items[k] = it with { MainTax = 0m, AdditionalTax = 0m, Notes = new List<string>(it.Notes) { "Απαλλαγή κύριας κατοικίας σε μικρό οικισμό (από 2027, ν.5246/2025)" } }; }
+            { items[k] = it with { MainTax = 0m, AdditionalTax = 0m, Notes = new List<string>(it.Notes) { "Απαλλαγή κύριας κατοικίας σε μικρό οικισμό (από 2027, ν.5246/2025 και ΦΕΚ Α΄188/2026)" } }; }
             else if (taxYear == sv.ReductionYear)
             {
                 decimal f = 1 - Money.D(sv.DiscountPct) / 100m;
                 items[k] = it with { MainTax = Money.R(it.MainTax * f), AdditionalTax = Money.R(it.AdditionalTax * f), Notes = new List<string>(it.Notes) { $"Μείωση {sv.DiscountPct}% κύριας κατοικίας σε μικρό οικισμό ({taxYear}, ν.5246/2025)" } };
             }
         }
-        if (pl.Any(x => x.SmallVillage && x.IsMainResidence) && taxYear >= sv.ReductionYear && residenceValue > Money.D(sv.MaxResidenceValue))
+        if (pl.Any(x => InVillage(x) && x.IsMainResidence) && taxYear >= sv.ReductionYear && residenceValue > Money.D(sv.MaxResidenceValue))
             warn.Add($"Μικροί οικισμοί: η συνολική αξία της κατοικίας ({residenceValue:N0} €) υπερβαίνει το όριο {sv.MaxResidenceValue:N0} € – δεν χορηγείται μείωση/απαλλαγή (ΑΑΔΕ Α.1063/2026).");
-        if (pl.Any(x => x.SmallVillage && x.IsMainResidence) && taxYear >= sv.ReductionYear)
-            warn.Add("Μικροί οικισμοί: το κείμενο του ν.5246/2025 δεν προσδιορίζει τη σειρά εφαρμογής με την έκπτωση ανά συνολική αξία· η απαλλαγή/μείωση εφαρμόστηκε στον φόρο του ακινήτου πριν από αυτήν. Ο πληθυσμός του οικισμού (≤1.500, ≤1.700 παραμεθόριος) δηλώνεται από εσάς.");
+        if (pl.Any(x => InVillage(x) && x.IsMainResidence) && taxYear >= sv.ReductionYear)
+            warn.Add($"Μικροί οικισμοί: το κείμενο του ν.5246/2025 δεν προσδιορίζει τη σειρά εφαρμογής με την έκπτωση ανά συνολική αξία· η απαλλαγή/μείωση εφαρμόστηκε στον φόρο του ακινήτου πριν από αυτήν. Ο πληθυσμός του οικισμού ({(taxYear >= sv.FullExemptionFromYear && sv.MaxPopulationFromExemption > 0 ? $"≤{sv.MaxPopulationFromExemption:N0}, ≤{sv.BorderMaxPopulationFromExemption:N0}" : $"≤{sv.MaxPopulation:N0}, ≤{sv.BorderMaxPopulation:N0}")} παραμεθόριος) δηλώνεται από εσάς.");
         decimal total = items.Sum(i => i.Value);
         decimal heritageValue = items.Zip(pl).Where(x => HeritageExcluded(x.Second, taxYear)).Sum(x => x.First.Value);
         if (heritageValue > 0m)
