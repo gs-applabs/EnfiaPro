@@ -24,9 +24,10 @@ public partial class App : Application
         ThemeService.Apply(AppSettings.Load());
         SystemEvents.UserPreferenceChanged += (_, _) => Dispatcher.Invoke(() =>
         { var c = AppSettings.Load(); if (c.Theme == "System") ThemeService.Apply(c); });
-        // πιο καθαρά γράμματα (ClearType, μορφοποίηση «Display») σε όλα τα παράθυρα
+        // πιο καθαρά γράμματα (ClearType, μορφοποίηση «Display») και το Fluent θέμα σε όλα τα παράθυρα
+        // (χωρίς το θέμα ανά παράθυρο, τα πτυσσόμενα μενού εμφανίζονται χωρίς πλαίσιο)
         EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent, new RoutedEventHandler((s, _) =>
-        { if (s is Window w) { System.Windows.Media.TextOptions.SetTextFormattingMode(w, System.Windows.Media.TextFormattingMode.Display); System.Windows.Media.TextOptions.SetTextRenderingMode(w, System.Windows.Media.TextRenderingMode.ClearType); } }));
+        { if (s is Window w) { System.Windows.Media.TextOptions.SetTextFormattingMode(w, System.Windows.Media.TextFormattingMode.Display); System.Windows.Media.TextOptions.SetTextRenderingMode(w, System.Windows.Media.TextRenderingMode.ClearType); if (w.ThemeMode != ThemeMode) w.ThemeMode = ThemeMode; } }));
         // κανένα απρόβλεπτο σφάλμα δεν πρέπει να κλείνει την εφαρμογή: εμφανίζεται μήνυμα και η εργασία συνεχίζεται
         DispatcherUnhandledException += (_, args) =>
         {
