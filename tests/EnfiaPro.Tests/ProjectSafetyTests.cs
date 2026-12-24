@@ -7,7 +7,7 @@ public class ProjectSafetyTests
 {
     [Theory]
     [InlineData("{\"SchemaVersion\":0}")]
-    [InlineData("{\"SchemaVersion\":3}")]
+    [InlineData("{\"SchemaVersion\":4}")]
     [InlineData("{\"Properties\":null}")]
     [InlineData("{\"Properties\":[null]}")]
     [InlineData("{\"Household\":null}")]

@@ -61,6 +61,9 @@ public partial class PropertyItem : Notifier
     public bool BusinessOwnUse { get => _bus; set => Set(ref _bus, value); }      // νομικό πρόσωπο: ιδιοχρησιμοποιείται για επιχειρηματική δραστηριότητα (συμπληρωματικός φόρος 1‰)
     public UseBan PartialBan { get => _ub; set => Set(ref _ub, value); }  // μερική απαγόρευση χρήσης (ρυμοτομικό, αρχαιολογικός χώρος κ.λπ.)
     public bool Unfinished { get => _unf; set => Set(ref _unf, value); }   // ημιτελές κτίσμα (συντελεστής 0,4)
+    /// Έγγραφα που συνέδεσε ο χρήστης με το ακίνητο (R45-ENF-03).
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public List<EvidenceLink>? Evidence { get; set; }
     public double CoordX { get => _cx; set => Set(ref _cx, value); }   // ΕΓΣΑ87 E
     public double CoordY { get => _cy; set => Set(ref _cy, value); }   // ΕΓΣΑ87 N
     [JsonIgnore] public List<(double X, double Y)> TopoVertices { get; set; } = new(); // ΕΓΣΑ87 / EPSG:2100
@@ -71,6 +74,16 @@ public partial class PropertyItem : Notifier
         get => TopoVertices.Select(v => new[] { v.X, v.Y }).ToList();
         set => TopoVertices = (value ?? new()).Where(a => a.Length >= 2).Select(a => (a[0], a[1])).ToList();
     }
+}
+
+/// Σύνδεση ακινήτου με σελίδα εγγράφου του χρήστη. Κρατά διαδρομή και αποτύπωμα, όχι αντίγραφο του αρχείου.
+public class EvidenceLink
+{
+    public string Path { get; set; } = "";
+    public int Page { get; set; }                 // 0 = όλο το έγγραφο
+    public string Note { get; set; } = "";
+    public string Sha256 { get; set; } = "";
+    public string LinkedAt { get; set; } = "";
 }
 
 public record PropertyResult(string Description, decimal Value, decimal MainTax, decimal AdditionalTax, List<string> Notes);

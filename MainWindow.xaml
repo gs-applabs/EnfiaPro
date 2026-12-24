@@ -67,6 +67,9 @@
         <MenuItem Header="Εκτίμηση αξίας" Click="Comm_Click"/>
         <MenuItem Header="Αξία κατοικίας (παρ.8.1)" Click="Residence_Click"/>
         <Separator/>
+        <MenuItem Header="Ανάλυση φακέλου (συμφωνία φόρου, σενάρια, έγγραφα)…" Click="Analysis_Click"/>
+        <MenuItem Header="Κωδικός προστασίας φακέλου…" Click="Password_Click"/>
+        <Separator/>
         <MenuItem Header="Έλεγχος τροποποιήσεων νομοθεσίας" Click="LawCheck_Click"/>
         <MenuItem Header="Ενημέρωση κανόνων με Claude…" Click="AiUpdate_Click"/>
         <MenuItem Header="Ενημέρωση βάσης κανόνων" Click="Update_Click"/>

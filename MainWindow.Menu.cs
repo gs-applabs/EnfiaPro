@@ -66,6 +66,26 @@ public partial class MainWindow
         MainMenu.Visibility = v ? Visibility.Visible : Visibility.Collapsed; cfg.MenuVisible = v; cfg.Save();
         Status.Text = v ? "Γραμμή μενού: εμφανίζεται (Ctrl+M για απόκρυψη)." : "Γραμμή μενού: κρυφή (Ctrl+M για εμφάνιση, Ctrl+K για αναζήτηση εντολών).";
     }
+    void Analysis_Click(object s, RoutedEventArgs e)
+    {
+        Grid.CommitEdit(DataGridEditingUnit.Row, true);
+        new AnalysisWindow(rules, Capture, Grid.SelectedItem as EnfiaPro.Models.PropertyItem, Year, scenarios, audit, MarkDirty) { Owner = this }.ShowDialog();
+    }
+    /// Ορισμός, αλλαγή ή αφαίρεση του κωδικού. Ισχύει από την επόμενη αποθήκευση (η οποία γίνεται αμέσως).
+    void Password_Click(object s, RoutedEventArgs e)
+    {
+        if (projectPassword != null)
+        {
+            var r = Dlg.Show("Ο φάκελος έχει κωδικό. Ναι: αλλαγή κωδικού. Όχι: αφαίρεση της προστασίας.", "ΕΝΦΙΑ Pro", MessageBoxButton.YesNoCancel, MessageBoxImage.Question);
+            if (r == MessageBoxResult.Cancel) return;
+            if (r == MessageBoxResult.No) { projectPassword = null; MarkDirty(); SaveCurrent(false); Status.Text = "Η προστασία με κωδικό αφαιρέθηκε."; return; }
+        }
+        var password = PasswordWindow.Ask(this, "Κωδικός προστασίας φακέλου",
+            "Ο φάκελος και το αυτόματο αντίγραφό του θα κρυπτογραφούνται. Αν ξεχάσετε τον κωδικό, ο φάκελος ΔΕΝ ανακτάται. Οι αναφορές, τα Excel και τα πακέτα που εξάγετε δεν κρυπτογραφούνται.", true);
+        if (password == null) return;
+        var previous = projectPassword; projectPassword = password; MarkDirty();
+        if (!SaveCurrent(false)) { projectPassword = previous; Status.Text = "Ο κωδικός δεν εφαρμόστηκε: ο φάκελος δεν αποθηκεύτηκε."; }
+    }
     void Sources_Click(object s, RoutedEventArgs e) => new SourcesWindow(rules) { Owner = this }.Show();
     void AiUpdate_Click(object s, RoutedEventArgs e) => OpenAiUpdate(null);
     void OpenAiUpdate(string? file) => new AiUpdateWindow(ListAlerts.ItemsSource as IEnumerable<LawAlert>, () => { rules = RulesRepository.Load(); RefreshRules(); Status.Text = "Οι κανόνες ενημερώθηκαν (" + rules.Version + ")."; }, file, ids => { ListAlerts.ItemsSource = (ListAlerts.ItemsSource as IEnumerable<LawAlert> ?? Enumerable.Empty<LawAlert>()).Where(x => !ids.Contains(x.Id)).ToList(); UpdateBadge(); }) { Owner = this }.Show();
@@ -143,6 +163,8 @@ public partial class MainWindow
         new("Τοπογραφικό (ΕΓΣΑ87)", "", () => Topo_Click(this, new RoutedEventArgs())), new("Γεωτεμάχιο από ΚΑΕΚ (Κτηματολόγιο)", "", () => Kaek_Click(this, new RoutedEventArgs())), new("Τιμή ζώνης", "", () => Zone_Click(this, new RoutedEventArgs())),
         new("Διοικητική υπαγωγή", "", () => Admin_Click(this, new RoutedEventArgs())), new("Εκτίμηση αξίας", "", () => Comm_Click(this, new RoutedEventArgs())),
         new("Αξία κατοικίας (παρ.8.1)", "", () => Residence_Click(this, new RoutedEventArgs())),
+        new("Ανάλυση φακέλου (συμφωνία φόρου, σενάρια, έγγραφα)", "", () => Analysis_Click(this, new RoutedEventArgs())),
+        new("Κωδικός προστασίας φακέλου", "", () => Password_Click(this, new RoutedEventArgs())),
         new("Έλεγχος τροποποιήσεων νομοθεσίας", "", () => LawCheck_Click(this, new RoutedEventArgs())), new("Ενημέρωση βάσης κανόνων", "", () => Update_Click(this, new RoutedEventArgs())),
         new("Εναλλαγή φωτεινού / σκούρου θέματος", "Ctrl+T", () => Theme_Click(this, new RoutedEventArgs())), new("Σύμπτυξη / επέκταση πλευρικού μενού", "Ctrl+B", () => Collapse_Click(this, new RoutedEventArgs())),
         new("Ενημέρωση κανόνων με Claude (πακέτο, έλεγχος, εφαρμογή)", "", () => AiUpdate_Click(this, new RoutedEventArgs())),

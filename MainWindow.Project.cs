@@ -19,6 +19,9 @@ public partial class MainWindow
     string? currentPath; bool dirty, restoring;
     readonly Stack<string> undo = new(), redo = new();
     readonly ObservableCollection<E9Declaration> e9Years = new();
+    readonly List<Scenario> scenarios = new();
+    readonly List<AuditEntry> audit = new();
+    string? projectPassword;   // μόνο στη μνήμη· ποτέ στον δίσκο ή στις ρυθμίσεις
 
     /// Αντικαθιστά ή προσθέτει γραμμές στη λίστα εργασίας (από την οθόνη «Ε9 ανά έτος»).
     void SetWorking(IEnumerable<PropertyItem> items, bool replace)
@@ -53,7 +56,8 @@ public partial class MainWindow
     ProjectData Capture() => new()
     {
         RulesVersion = rules.Version, TaxYear = Year, Owner = OwnerBox.Text.Trim(), Afm = AfmBox.Text.Trim(),
-        Properties = props.ToList(), Household = ReadHousehold(), E9 = ReadE9Header(), E9Declarations = e9Years.ToList()
+        Properties = props.ToList(), Household = ReadHousehold(), E9 = ReadE9Header(), E9Declarations = e9Years.ToList(),
+        Scenarios = scenarios.ToList(), Audit = audit.ToList()
     };
     E9Header ReadE9Header() => new()
     {
@@ -145,7 +149,7 @@ public partial class MainWindow
         restoring = true;
         try
         {
-            props.Clear(); e9Years.Clear();
+            props.Clear(); e9Years.Clear(); scenarios.Clear(); audit.Clear(); projectPassword = null;
             OwnerBox.Text = AfmBox.Text = "";
             YearBox.Text = cfg.DefaultYear.ToString();
             ApplyHousehold(new HouseholdInfo());
@@ -166,7 +170,18 @@ public partial class MainWindow
     {
         try
         {
-            var data = ProjectFile.Load(path);
+            string? password = null; ProjectData data;
+            if (ProjectCrypto.IsEncrypted(File.ReadAllText(path)))
+            {
+                while (true)
+                {
+                    password = PasswordWindow.Ask(this, "Κωδικός φακέλου", $"Ο φάκελος «{Path.GetFileName(path)}» προστατεύεται με κωδικό.", false);
+                    if (password == null) return false;
+                    try { data = ProjectFile.Load(path, password); break; }
+                    catch (System.Security.Cryptography.CryptographicException ex) { Dlg.Show(ex.Message, "ΕΝΦΙΑ Pro", MessageBoxButton.OK, MessageBoxImage.Warning); }
+                }
+            }
+            else data = ProjectFile.Load(path);
             restoring = true;
             try
             {
@@ -174,6 +189,8 @@ public partial class MainWindow
                 YearBox.Text = data.TaxYear.ToString(); OwnerBox.Text = data.Owner; AfmBox.Text = data.Afm;
                 ApplyHousehold(data.Household); ApplyE9Header(data.E9);
                 e9Years.Clear(); foreach (var d9 in data.E9Declarations) e9Years.Add(d9);
+                scenarios.Clear(); scenarios.AddRange(data.Scenarios); audit.Clear(); audit.AddRange(data.Audit);
+                projectPassword = password;
                 Output.Clear();
             }
             finally { restoring = false; }
@@ -204,7 +221,7 @@ public partial class MainWindow
         }
         try
         {
-            ProjectFile.Save(path, Capture()); currentPath = path; dirty = false; cfg.AddRecent(path); cfg.Save(); UpdateTitle();
+            ProjectFile.Save(path, Capture(), projectPassword); currentPath = path; dirty = false; cfg.AddRecent(path); cfg.Save(); UpdateTitle();
             try { if (File.Exists(AutoSavePath)) File.Delete(AutoSavePath); } catch { }
             Status.Text = $"Αποθηκεύτηκε: {path}"; return true;
         }
@@ -224,11 +241,11 @@ public partial class MainWindow
     {
         if (dirty && cfg.AutoSaveToFile && currentPath != null && !restoring)
         {   // αυτόματη αποθήκευση στο ίδιο το αρχείο (προαιρετική)
-            try { ProjectFile.Save(currentPath, Capture()); dirty = false; UpdateTitle(); Status.Text = $"Αυτόματη αποθήκευση {DateTime.Now:HH:mm}: {currentPath}"; try { if (File.Exists(AutoSavePath)) File.Delete(AutoSavePath); } catch { } return; }
+            try { ProjectFile.Save(currentPath, Capture(), projectPassword); dirty = false; UpdateTitle(); Status.Text = $"Αυτόματη αποθήκευση {DateTime.Now:HH:mm}: {currentPath}"; try { if (File.Exists(AutoSavePath)) File.Delete(AutoSavePath); } catch { } return; }
             catch (Exception ex) { Status.Text = "Η αυτόματη αποθήκευση στο αρχείο απέτυχε: " + ex.Message; }
         }
         if (!dirty || !cfg.AutoSave || restoring) return;
-        try { Directory.CreateDirectory(Path.GetDirectoryName(AutoSavePath)!); ProjectFile.Save(AutoSavePath, Capture()); } catch (Exception ex) { Status.Text = "Το αυτόματο αντίγραφο ασφαλείας απέτυχε: " + ex.Message; }
+        try { Directory.CreateDirectory(Path.GetDirectoryName(AutoSavePath)!); ProjectFile.Save(AutoSavePath, Capture(), projectPassword); } catch (Exception ex) { Status.Text = "Το αυτόματο αντίγραφο ασφαλείας απέτυχε: " + ex.Message; }
     }
     void OfferRecovery()
     {
@@ -347,7 +364,7 @@ public partial class MainWindow
     void Grid_AutoGeneratingColumn(object? s, DataGridAutoGeneratingColumnEventArgs e)
     {
         var name = e.PropertyName;
-        if (name is "TopoVertices" or "TopoPoints") { e.Cancel = true; return; }
+        if (name is "TopoVertices" or "TopoPoints" or "Evidence") { e.Cancel = true; return; }
         if (Choices.TryGetValue(name, out var map))
         {
             e.Column = new DataGridComboBoxColumn

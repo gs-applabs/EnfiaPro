@@ -200,21 +200,45 @@ public class E9YearsView : UserControl
 
     void Import_Click(object s, RoutedEventArgs e)
     {
-        var dlg = new OpenFileDialog { Filter = "Excel (*.xlsx)|*.xlsx", Title = "Εισαγωγή Ε9 από Excel" }; if (dlg.ShowDialog() != true) return;
-        try
+        var dlg = new OpenFileDialog { Filter = "Excel (*.xlsx)|*.xlsx", Title = "Εισαγωγή Ε9 από Excel (ένα ή περισσότερα αρχεία)", Multiselect = true }; if (dlg.ShowDialog() != true) return;
+        foreach (var file in dlg.FileNames)
         {
-            var r = E9Import.FromExcel(dlg.FileName);
-            var yr = PromptWindow.Ask(Window.GetWindow(this), "Έτος δήλωσης", $"Έτος μεταβολών της δήλωσης (βρέθηκε: {r.Declaration.Year}):", r.Declaration.Year.ToString());
-            if (yr == null) return;
-            if (!TryDeclarationYear(yr, out var y)) { Warn("Μη έγκυρο έτος δήλωσης (1991–2099). Δεν εισήχθησαν δεδομένα."); return; }
-            r.Declaration.Year = y;
-            if (r.Declaration.Afm == "") r.Declaration.Afm = afm(); if (r.Declaration.Surname == "") r.Declaration.Surname = owner();
-            if (!Add(r.Declaration)) return;
-            status($"Εισήχθησαν {r.Declaration.Properties.Count} γραμμές για το {r.Declaration.Year}." + (r.Warnings.Count > 0 ? " ⚠ " + string.Join(" ", r.Warnings) : ""));
+            var name = Path.GetFileName(file);
+            try
+            {
+                var r = E9Import.FromExcel(file);
+                var yr = PromptWindow.Ask(Window.GetWindow(this), "Έτος δήλωσης — " + name, $"Έτος μεταβολών της δήλωσης (βρέθηκε: {r.Declaration.Year}):", r.Declaration.Year.ToString());
+                if (yr == null) return;
+                if (!TryDeclarationYear(yr, out var y)) { Warn($"{name}: μη έγκυρο έτος δήλωσης (1991–2099). Δεν εισήχθησαν δεδομένα."); continue; }
+                r.Declaration.Year = y;
+                if (!ReviewImport(name, r)) continue;
+                if (r.Declaration.Afm == "") r.Declaration.Afm = afm(); if (r.Declaration.Surname == "") r.Declaration.Surname = owner();
+                if (!Add(r.Declaration)) continue;
+                status($"Εισήχθησαν {r.Declaration.Properties.Count} γραμμές για το {r.Declaration.Year}." + (r.Warnings.Count > 0 ? " ⚠ " + string.Join(" ", r.Warnings) : ""));
+            }
+            catch (Exception ex) { Warn($"Αδυναμία εισαγωγής του {name}: {ex.Message}"); }
         }
-        catch (Exception ex) { Warn("Αδυναμία εισαγωγής: " + ex.Message); }
     }
-
+    /// Έλεγχος πριν από την εισαγωγή: διπλές εγγραφές και πεδία που λείπουν. Τίποτα δεν διορθώνεται αυτόματα.
+    bool ReviewImport(string name, E9ImportResult r)
+    {
+        var findings = ImportFindings(r, exportRules);
+        if (findings.Count == 0) return true;
+        var text = string.Join(Environment.NewLine, findings.Take(12).Select(f => "• " + f)) + (findings.Count > 12 ? $"\n… και {findings.Count - 12} ακόμη." : "");
+        return Dlg.Show($"{name}: {findings.Count} σημεία προς έλεγχο.\n\n{text}\n\nΝα εισαχθεί η δήλωση όπως είναι;", "Έλεγχος εισαγωγής Ε9", MessageBoxButton.YesNo, MessageBoxImage.Question) == MessageBoxResult.Yes;
+    }
+    internal static List<string> ImportFindings(E9ImportResult r, Rules? rules)
+    {
+        var findings = new List<string>(r.Warnings);
+        if (rules == null) return findings;
+        var audit = new E9AuditService(rules);
+        findings.AddRange(audit.FolderChecks(r.Declaration.Properties));
+        // Το Ε9 δεν περιέχει τιμές ζώνης ή αντικειμενικές αξίες· η απουσία τους δεν είναι σφάλμα εισαγωγής.
+        foreach (var p in r.Declaration.Properties)
+            findings.AddRange(audit.Completeness(p, r.Declaration.Year).Where(w =>
+                !w.Contains("τιμή ζώνης") && !w.Contains("αντικειμενική αξία") && !w.Contains("μοναδιαία αξία") && !w.Contains("ΔΕΝ υπολογίζεται")));
+        return findings;
+    }
     void Snapshot_Click(object s, RoutedEventArgs e)
     {
         var work = getWork(); if (work.Count == 0) { Warn("Η λίστα εργασίας είναι άδεια."); return; }
