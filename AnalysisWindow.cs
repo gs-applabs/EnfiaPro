@@ -15,6 +15,7 @@ public class PasswordWindow : Window
 
     PasswordWindow(string title, string message, bool confirm)
     {
+        if (Application.Current != null) ThemeMode = Application.Current.ThemeMode;
         Title = title; Width = 420; SizeToContent = SizeToContent.Height; ResizeMode = ResizeMode.NoResize; WindowStartupLocation = WindowStartupLocation.CenterOwner;
         SetResourceReference(BackgroundProperty, "BgBrush"); SetResourceReference(ForegroundProperty, "FgBrush");
         AutomationProperties.SetName(first, "Κωδικός"); AutomationProperties.SetName(second, "Επανάληψη κωδικού");
@@ -51,6 +52,7 @@ public class AnalysisWindow : Window
     public AnalysisWindow(Rules rules, Func<ProjectData> capture, PropertyItem? selected, int year, List<Scenario> scenarios, List<AuditEntry> audit, Action changed)
     {
         this.rules = rules; this.capture = capture; this.selected = selected; this.year = year; this.scenarios = scenarios; this.audit = audit; this.changed = changed;
+        if (Application.Current != null) ThemeMode = Application.Current.ThemeMode;
         Title = "Ανάλυση φακέλου"; Width = 900; Height = 640; WindowStartupLocation = WindowStartupLocation.CenterOwner;
         SetResourceReference(BackgroundProperty, "BgBrush"); SetResourceReference(ForegroundProperty, "FgBrush");
         var tabs = new TabControl { Margin = new Thickness(8) };
